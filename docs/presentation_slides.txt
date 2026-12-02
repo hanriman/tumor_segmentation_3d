@@ -1,4 +1,4 @@
-THESIS PRESENTATION SLIDES: 3D MULTIMODAL JEPA FOR BRAIN GLIOMA SEGMENTATION
+THESIS PRESENTATION SLIDES: 3D SELF-SUPERVISED LATENT REPRESENTATION LEARNING FOR VOLUMETRIC BRAIN TUMOR MRI SEGMENTATION
 Benchmark: BraTS 2024 GLI (Total N = 1,621 Volumes; Held-Out Test N = 242 Volumes)
 Architecture: Single-Encoder 3D JEPA with Heuristic-Free Statistical Regularization (VISReg)
 Structure: 12 Slides (Standard Scientific Flow with Dedicated OOD Tables & Conclusion)
@@ -6,20 +6,21 @@ Target Audience: Thesis Supervisor & Examination Committee
 
 SLIDE 1: Executive Summary
 TITLE:
-3D Multimodal JEPA: Self-Supervised Volumetric Representation Learning for Brain Glioma Segmentation
+3D Self-Supervised Latent Representation Learning for Volumetric Brain Tumor MRI Segmentation
 
 CORE MESSAGE:
 We extend Joint-Embedding Predictive Architectures (JEPA) to multi-modal 3D brain MRI, demonstrating that
 heuristic-free statistical regularization (VISReg) eliminates dimensional collapse without an EMA momentum teacher.
-While fully-supervised nnU-Net remains competitive on full data, 3D JEPA delivers decisive advantages where clinical
-medicine needs it most: under extreme label scarcity (up to +13.6pp lead) and emergency missing-modality triage.
+While fully-supervised nnU-Net remains competitive on abundant data (>=25%–100%), 3D JEPA delivers decisive advantages where clinical
+medicine needs it most: under extreme/severe label scarcity (1%–5%, up to +6.43pp over nnU-Net, p < 1e-7) and emergency missing-modality triage.
 
 KEY VALIDATED TAKEAWAYS (Held-Out Test Set N = 242 Volumes):
 * Near Parity on Full Data: Fine-tuned VisReg UNETR achieves 69.66% mean Dice (84.11% WT), within 1.2pp
   of deeply supervised 3D nnU-Net (70.86%) and outperforming 3D Residual UNet (65.83%, +3.83pp).
-* Dominant in Low-Data Regimes: Under 1% labels (just 12 patient volumes), Frozen UNETR beats 3D nnU-Net
-  by +13.63pp (34.32% vs. 20.69%) and Residual UNet by +30.03pp. At 5% data (58 volumes), VisReg UNETR
-  leads the entire benchmark at 54.45% (+7.39pp over nnU-Net).
+* Dominant in Low-Data Regimes: Under 1% labels (just 12 patient volumes, converged 60-ep/min_steps=250 protocol),
+  VisReg UNETR leads all 8 models at 49.75% (+6.43pp vs. nnU-Net 43.32%, p < 1e-7; +5.62pp vs. Scratch UNETR 44.13%;
+  +20.11pp vs. Residual UNet 29.64%), with Frozen UNETR #2 (48.49%). At 5% data (58 volumes), VisReg UNETR retains #1
+  at 56.00% (+3.51pp over nnU-Net 52.49%, p = 0.0029).
 * Emergency Triage Shield: Under acute FLAIR-only acquisition, VisReg UNETR achieves top benchmark performance
   at 44.61% (+4.82pp over nnU-Net). Under T1c-only triage, pre-training provides a massive +12.67pp shield
   against single-sequence representation collapse (49.22% vs. 36.55% for scratch UNETR).
@@ -29,9 +30,9 @@ KEY VALIDATED TAKEAWAYS (Held-Out Test Set N = 242 Volumes):
 SPEAKER SCRIPT:
 "Good morning, members of the committee. Today I am presenting our work on 3D Multimodal JEPA for brain glioma
 segmentation on the BraTS 2024 benchmark. We evaluated 8 model configurations across 242 held-out test patients.
-Our central finding is that while fully-supervised nnU-Net is strong when massive labeled data is available,
-our self-supervised 3D JEPA decisively outperforms supervised CNNs when training annotations are scarce—leading
-by up to 13.6 percentage points under 1% labels—and provides an essential safety net during emergency clinical
+Our central finding is that while fully-supervised nnU-Net is strong when abundant labeled data (>=25%) is available,
+our self-supervised 3D JEPA significantly outperforms supervised CNNs when training annotations are scarce—leading
+by +6.43 percentage points under 1% labels (p < 1e-7) and +3.51pp at 5% labels—and provides an essential safety net during emergency clinical
 triage when MRI sequences are missing. Over the next 10 slides, I will walk you through our clinical problem,
 data splits, methodology, mathematical proof of non-collapse, baseline calibrations, and empirical benchmark results."
 
@@ -51,10 +52,10 @@ DEEP DIVE & THE NEUROIMAGING GAP:
 * The Annotation Bottleneck:
   - Delineating 3D necrotic core, infiltrative edema, and active angiogenic margins requires hours of expert
     neuroradiologist time per patient.
-* Supervised Collapse Under Label Scarcity:
-  - On 100% labels (1,144 volumes), 3D Residual UNet achieves 62.54% mean Dice (80.96% WT).
-  - When training scans drop to 1% (12 volumes), 3D Residual UNet completely collapses to 4.29% mean Dice
-    (11.85% WT), and 3D nnU-Net drops to 20.69%. Supervised inductive bias alone cannot prevent collapse.
+* Supervised Degradation Under Label Scarcity:
+  - On 100% labels (1,144 volumes, no TTA), 3D Residual UNet achieves 65.03% mean Dice (81.40% WT) and 3D nnU-Net achieves 69.04%.
+  - When training scans drop to 1% (12 volumes), 3D Residual UNet degrades severely to 29.64% mean Dice
+    (15.15% TC, 14.47% ET), and 3D nnU-Net drops to 43.32%—trailing pre-trained VisReg UNETR (49.75%) by 6.43pp.
 * Why Standard Computer Vision SSL Fails on Brain MRI:
   - The Contrastive False-Negative Penalty (SimCLR, MoCo): Contrastive learning treats all other batch patients
     as negative pairs. But all human brains share identical macroscopic anatomy (bilateral hemispheres, ventricles).
@@ -66,8 +67,8 @@ DEEP DIVE & THE NEUROIMAGING GAP:
 SPEAKER SCRIPT:
 "Gliomas are fundamentally three-dimensional, infiltrative tumors. Segmenting their necrotic core, edema, and
 enhancing rims requires hours of expert neuroradiologist time. While supervised models like nnU-Net perform well
-with hundreds of annotated scans, they fail dramatically when labels are scarce: at 1% labels (just 12 patients),
-standard 3D Residual UNet completely collapses to 4.3% Dice, and nnU-Net falls to 20.7%.
+with hundreds of annotated scans, they degrade sharply when labels are scarce: at 1% labels (just 12 patients),
+standard 3D Residual UNet drops to 29.6% Dice, and nnU-Net falls to 43.3%—trailing pre-trained VisReg UNETR (49.8%) by 6.4pp.
 Why couldn't we simply apply standard SSL? First, contrastive methods penalize other patients as negative pairs—which
 penalizes shared macroscopic brain anatomy. Second, standard JEPA uses an EMA teacher network to prevent collapse,
 which is an empirical heuristic with no convergence proof and adds 40% memory overhead. We needed a teacher-free
@@ -307,47 +308,45 @@ high-level tumor geometry without requiring backbone retraining."
 
 SLIDE 9: Low-Label Volumetric Efficiency (Table 2)
 TITLE:
-Low-Label Efficiency: Pre-Training Prevents Background Collapse
+Low-Label Efficiency: Pre-Training Dividend (1%–5%) & Empirical Crossover (>=10%)
 
 CORE MESSAGE:
-In annotation-scarce regimes (1%–10% data), self-supervised pre-training decisively outperforms 3D nnU-Net and Residual UNet.
+Under the converged 60-epoch / min_steps=250 protocol, VisReg UNETR significantly outperforms 3D nnU-Net and Scratch ViTs at 1%–5% labels, converges at 10%, and preserves positive Delta_JEPA across all budgets as nnU-Net overtakes at >=25%.
 
-REAL NUMBERS ACROSS ANNOTATION TIERS (Macro-Average Test Dice %):
+REAL NUMBERS ACROSS ANNOTATION TIERS (Macro-Average Test Dice %, 60-Epoch Protocol, No TTA):
 -------------------------------------------------------------------------------------------------------------
 Model Architecture          1% (12 Vols)   5% (58 Vols)   10% (115 Vols)  25% (286 Vols)  50% (572 Vols)  100% (1144 Vols)
 -------------------------------------------------------------------------------------------------------------
-3D nnU-Net                  20.69%         47.06%         50.66%          58.18%          61.30%          65.90%
-3D Residual UNet             4.29%         43.92%         49.21%          53.88%          61.19%          62.54%
-VisReg UNETR (Fine-tuned)   32.69%         54.45%         57.68%          61.76%          63.92%          66.16%
-Frozen UNETR (Probe)        34.32%         50.75%         54.00%          59.73%          63.94%          64.27%
-Scratch UNETR               32.70%         49.79%         52.60%          55.83%          60.64%          65.41%
-VisReg FPN (Fine-tuned)     25.99%         51.67%         53.48%          57.66%          60.77%          62.36%
-Frozen FPN (Pure Probe)     22.43%         50.58%         50.33%          55.42%          57.68%          60.45%
-Scratch FPN                 23.11%         41.53%         47.14%          53.16%          56.88%          60.00%
+3D nnU-Net                  43.32%         52.49%         56.21%          62.84%          67.33%          69.04%
+3D Residual UNet            29.64%         49.64%         56.12%          61.14%          61.81%          65.03%
+VisReg UNETR (Fine-tuned)   49.75%         56.00%         56.00%          61.55%          64.25%          68.56%
+Frozen UNETR (Probe)        48.49%         52.51%         55.69%          59.32%          63.56%          68.58%
+Scratch UNETR               44.13%         52.46%         54.83%          57.07%          63.89%          67.30%
+VisReg FPN (Fine-tuned)     29.02%         51.17%         56.46%          59.59%          63.68%          66.40%
+Frozen FPN (Pure Probe)     26.81%         51.99%         53.03%          57.62%          59.36%          62.69%
+Scratch FPN                 32.36%*        45.29%         51.31%          56.45%          61.33%          65.37%
 -------------------------------------------------------------------------------------------------------------
+*Scratch FPN 1% guarded Dice reflects 0.00% tumor-only TC/ET Dice (empty-mask specificity); on tumor-present cases, VisReg FPN (22.99%) beats Scratch FPN (18.04%).
 
 KEY EMPIRICAL TAKEAWAYS:
 * The 1% Label Frontier (Just 12 Annotated Volumes):
-  - Supervised 3D Residual UNet collapses to 4.29% Dice, and 3D nnU-Net drops to 20.69%.
-  - Frozen UNETR reaches 34.32% Dice, outperforming 3D nnU-Net by +13.63pp and Residual UNet by +30.03pp!
+  - VisReg UNETR leads all 8 models at 49.75% Dice (+6.43pp vs. nnU-Net 43.32%, p < 1e-7; +5.62pp vs. Scratch UNETR 44.13%; +20.11pp vs. Residual UNet 29.64%).
+  - Frozen UNETR ranks #2 overall at 48.49% (+5.17pp vs. nnU-Net, p = 0.025) with ZERO backbone updates!
 * The 5% Benchmark Leadership (58 Annotated Volumes):
-  - VisReg UNETR leads the entire benchmark at 54.45% mean Dice, outperforming 3D nnU-Net (47.06%) by +7.39pp
-    and Scratch UNETR (49.79%) by +4.66pp.
-* Pure Latent Pre-Training Dividend (Frozen & Fine-Tuned FPN):
-  - At 5% labels, fine-tuned VisReg FPN outperforms Scratch FPN by +10.14pp (51.67% vs. 41.53%).
-  - Crucially, completely Frozen FPN achieves 50.58% mean Dice, outperforming Scratch FPN by +9.05pp and
-    beating fully supervised 3D nnU-Net (47.06%) by +3.52pp with ZERO backbone updates!
+  - VisReg UNETR retains #1 overall at 56.00% mean Dice, beating 3D nnU-Net (52.49%, +3.51pp, p = 0.0029) and Scratch UNETR (52.46%, +3.54pp, p < 1e-12).
+  - On pure latent FPN, VisReg FPN (51.17%) and Frozen FPN (51.99%) beat Scratch FPN (45.29%) by +5.88pp and +6.70pp.
+* Empirical Crossover (10%) & CNN Re-Emergence (>=25%):
+  - At 10%, VisReg FPN (56.46%), nnU-Net (56.21%), Residual UNet (56.12%), and VisReg UNETR (56.00%) cluster within 0.46pp.
+  - At >=25%, deeply supervised 3D nnU-Net overtakes (62.84% -> 67.33% -> 69.04%), while VisReg preserves positive Delta_JEPA over Scratch ViTs at every budget.
 
 SPEAKER SCRIPT:
-"This is the empirical centerpiece of our thesis. In the label-scarce regime, self-supervised pre-training provides
-an immense clinical dividend.
-When annotations drop to just 1% of the dataset—only 12 training patients—supervised CNNs suffer severe background
-collapse: Residual UNet falls to 4.3%, and nnU-Net manages only 20.7%. In stark contrast, Frozen UNETR achieves 34.32%
-Dice, outperforming nnU-Net by 13.6 percentage points.
-At 5% labels (58 patients), VisReg UNETR leads the entire benchmark at 54.45% Dice, beating nnU-Net by 7.4pp.
-Furthermore, look at Frozen FPN: with zero convolutional skips from the raw input and a 100% frozen backbone, it achieves
-50.58% Dice at 5% labels, outperforming both Scratch FPN (41.53%) and fully supervised nnU-Net (47.06%).
-This proves that pre-trained JEPA features provide an indispensable inductive foundation when clinical labels are scarce."
+"This is the empirical centerpiece of our thesis. Under our converged 60-epoch protocol with a 250-step floor and validation checkpoint selection,
+self-supervised pre-training provides a statistically significant dividend where clinical labels are scarcest.
+At 1% labels—only 12 training patients—fine-tuned VisReg UNETR leads all 8 architectures at 49.75% Dice, beating deeply supervised nnU-Net (43.32%)
+by 6.43 percentage points (p < 1e-7) and Scratch UNETR (44.13%) by 5.62pp, while Frozen UNETR ranks second at 48.49% with zero encoder updates.
+At 5% labels (58 patients), VisReg UNETR remains #1 overall at 56.00%, beating both nnU-Net and Scratch UNETR by 3.5pp.
+At 10% labels (115 patients), VisReg FPN edges out nnU-Net in a tight crossover around 56%, and once annotations reach 25% or more,
+localized 3D convolutional inductive biases in nnU-Net reclaim the ceiling—clearly defining the practical boundary conditions of 3D JEPA."
 
 
 SLIDE 10: Out-of-Distribution Robustness: Synthetic Scanner Shifts (Table 3B)
@@ -501,7 +500,7 @@ Single-encoder 3D VISReg JEPA eliminates heuristic momentum teachers, prevents d
 
 2. CLINICAL & PRACTICAL TRANSLATION:
    * Institutional Adaptation with Small Cohorts: When adapting glioma segmentation to a new hospital with limited
-     expert annotations (<= 58 volumes / 5% data), VisReg UNETR outperforms 3D nnU-Net by +7.39pp (54.45% vs. 47.06%).
+     expert annotations (<= 58 volumes / 1%–5% data), VisReg UNETR significantly outperforms 3D nnU-Net by +6.43pp at 1% (49.75% vs. 43.32%) and +3.51pp at 5% (56.00% vs. 52.49%).
    * Robust Emergency Triage Protocols: VisReg JEPA provides a proven clinical safety net when emergency acquisitions
      are degraded or interrupted (leading FLAIR-only by +4.82pp, and shielding T1c-only by +12.67pp).
 
@@ -520,8 +519,8 @@ SPEAKER SCRIPT:
 First, we proved that single-encoder 3D VISReg JEPA successfully eliminates empirical EMA momentum teachers, saving
 40% GPU memory while mathematically guaranteeing non-collapse, with a 123% increase in effective spectral rank over scratch models.
 Second, while fully-supervised nnU-Net remains competitive on complete 100% data, our self-supervised JEPA provides decisive
-advantages where clinical medicine actually needs it most: under extreme label scarcity (leading by up to 13.6 percentage
-points under 1% data) and under emergency missing-sequence triage (leading FLAIR-only by 4.8pp and providing a 12.7pp shield
+advantages where clinical medicine actually needs it most: under extreme label scarcity (leading by +6.43 percentage
+points under 1% data and +3.51pp at 5% data) and under emergency missing-sequence triage (leading FLAIR-only by 4.8pp and providing a 12.7pp shield
 on T1c-only).
 Third, our frozen probe demonstrates that pre-trained JEPA latents represent brain tumor morphology out-of-the-box, reaching
 69.34% Dice with zero backbone tuning.

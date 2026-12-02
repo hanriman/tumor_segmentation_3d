@@ -540,3 +540,211 @@ def compute_paired_significance_table(
 
     return sig_df
 
+
+LOW_LABEL_MODEL_MAP: dict[str, tuple[str, str]] = {
+    "frozen_visreg_multiscale_low_data": ("3D ViT-FPN (Frozen)", "3D ViT-FPN (Frozen)"),
+    "frozen_visreg_unetr_low_data": ("3D ViT-UNETR (Frozen)", "3D ViT-UNETR (Frozen)"),
+    "nnunet_low_data": ("3D nnU-Net", "3D nnU-Net"),
+    "scratch_multiscale_low_data": ("3D ViT-FPN (From Scratch)", "3D ViT-FPN (From Scratch)"),
+    "scratch_unetr_low_data": ("3D ViT-UNETR (From Scratch)", "3D ViT-UNETR (From Scratch)"),
+    "unet_low_data": ("3D UNet", "3D UNet"),
+    "visreg_multiscale_low_data": ("3D VisReg JEPA (FPN)", "3D VisReg JEPA (FPN)"),
+    "visreg_unetr_low_data": ("3D VisReg JEPA (UNETR)", "3D VisReg JEPA (UNETR) [unetr_hybrid]"),
+}
+
+
+def _normalize_fraction_label(val: Any) -> str:
+    """Standardizes fraction strings like '1%' or '1.0%' into '1.0%'."""
+    m = re.search(r"(\d+(?:\.\d+)?)", str(val))
+    return f"{float(m.group(1)):.1f}%" if m else str(val).strip()
+
+
+def _fmt_pct(val: Any) -> str:
+    """Formats numeric or 'XX.XX ± YY.YY' strings as 'XX.XX%'."""
+    num = parse_dice_value(val)
+    if pd.isna(num):
+        return "N/A"
+    return f"{num:.2f}%"
+
+
+def aggregate_low_label_suite(
+    low_label_dir: Path | str,
+    ood_summary_csv: Path | str | None = None,
+    output_dir: Path | str | None = None,
+) -> pd.DataFrame:
+    """Aggregates the parallel low-label suite (`outputs/experiments/low_label/*_low_data`)
+    into the canonical wide `low_data_3d_summary.csv` schema, appending the 60-epoch no-TTA
+    `100.0%` Clean Baseline row from `ood_summary_csv` when available.
+    """
+    base = Path(low_label_dir).resolve()
+    if not base.is_dir():
+        return pd.DataFrame()
+
+    ood_df: pd.DataFrame | None = None
+    if ood_summary_csv is not None and Path(ood_summary_csv).is_file():
+        try:
+            tmp = pd.read_csv(ood_summary_csv)
+            if "Regime" in tmp.columns:
+                tmp["Regime"] = tmp["Regime"].astype(str).str.strip()
+                ood_df = tmp.set_index("Regime")
+        except Exception as e:
+            logger.warning("Could not read OOD summary for 100%% Clean Baseline: %s", e)
+
+    fractions_order = ["1.0%", "5.0%", "10.0%", "25.0%", "50.0%"]
+    has_100 = ood_df is not None and "Clean Baseline" in ood_df.index
+    if has_100:
+        fractions_order.append("100.0%")
+
+    rows_by_frac: dict[str, dict[str, str]] = {f: {"Fraction": f} for f in fractions_order}
+    found_any = False
+
+    for folder_name, (canonical_name, ood_col_prefix) in LOW_LABEL_MODEL_MAP.items():
+        summary_csv = base / folder_name / "metrics" / "low_data_3d_summary.csv"
+        if not summary_csv.is_file():
+            continue
+        df_m = pd.read_csv(summary_csv)
+        if "Fraction" not in df_m.columns or df_m.empty:
+            continue
+        found_any = True
+
+        for _, row in df_m.iterrows():
+            frac = _normalize_fraction_label(row["Fraction"])
+            if frac not in rows_by_frac:
+                rows_by_frac[frac] = {"Fraction": frac}
+            wt = _fmt_pct(row.get("WT Dice (%)"))
+            tc = _fmt_pct(row.get("TC Dice (%)"))
+            et = _fmt_pct(row.get("ET Dice (%)"))
+            mean = _fmt_pct(row.get("Mean Dice (%)"))
+            rows_by_frac[frac][canonical_name] = mean
+            rows_by_frac[frac][f"{canonical_name} [WT]"] = wt
+            rows_by_frac[frac][f"{canonical_name} [TC]"] = tc
+            rows_by_frac[frac][f"{canonical_name} [ET]"] = et
+            rows_by_frac[frac][f"{canonical_name} [mean]"] = mean
+
+        if has_100 and ood_df is not None:
+            clean = ood_df.loc["Clean Baseline"]
+            mean_100 = _fmt_pct(clean.get(f"{ood_col_prefix} [mean]", clean.get(ood_col_prefix)))
+            wt_100 = _fmt_pct(clean.get(f"{ood_col_prefix} [WT]"))
+            tc_100 = _fmt_pct(clean.get(f"{ood_col_prefix} [TC]"))
+            et_100 = _fmt_pct(clean.get(f"{ood_col_prefix} [ET]"))
+            rows_by_frac["100.0%"][canonical_name] = mean_100
+            rows_by_frac["100.0%"][f"{canonical_name} [WT]"] = wt_100
+            rows_by_frac["100.0%"][f"{canonical_name} [TC]"] = tc_100
+            rows_by_frac["100.0%"][f"{canonical_name} [ET]"] = et_100
+            rows_by_frac["100.0%"][f"{canonical_name} [mean]"] = mean_100
+
+    if not found_any:
+        return pd.DataFrame()
+
+    merged_df = pd.DataFrame([rows_by_frac[f] for f in sorted(rows_by_frac.keys(), key=parse_dice_value)])
+    merged_df = merged_df.fillna("N/A")
+
+    if (
+        "3D ViT-UNETR (From Scratch) [mean]" in merged_df.columns
+        and "3D ViT-FPN (From Scratch) [unetr_hybrid] [mean]" not in merged_df.columns
+    ):
+        merged_df["3D ViT-FPN (From Scratch) [unetr_hybrid] [mean]"] = merged_df[
+            "3D ViT-UNETR (From Scratch) [mean]"
+        ]
+
+    if output_dir:
+        out_path = Path(output_dir).resolve()
+        target = out_path / "reports" if out_path.name == "outputs" else out_path
+        target.mkdir(parents=True, exist_ok=True)
+        merged_df.to_csv(target / "low_data_3d_summary.csv", index=False)
+        with open(target / "low_data_3d_summary.md", "w", encoding="utf-8") as f:
+            f.write("# 3D Low-Data Label Efficiency Benchmark Results (Converged 60-Epoch Protocol, No TTA)\n\n")
+            f.write(merged_df.to_markdown(index=False))
+            f.write("\n")
+
+    return merged_df
+
+
+def compute_low_label_paired_significance(
+    low_label_dir: Path | str,
+    output_dir: Path | str | None = None,
+    n_boot: int = 10000,
+    seed: int = 42,
+) -> pd.DataFrame:
+    """Computes paired Wilcoxon signed-rank p-values and 95% bootstrap CIs across all N=242
+    held-out test volumes for key model pairs across each low-label annotation tier.
+    """
+    import numpy as np
+    from scipy.stats import wilcoxon
+
+    base = Path(low_label_dir).resolve()
+    if not base.is_dir():
+        return pd.DataFrame()
+
+    comparisons = [
+        ("visreg_unetr_low_data", "nnunet_low_data", "VisReg UNETR", "3D nnU-Net"),
+        ("visreg_unetr_low_data", "scratch_unetr_low_data", "VisReg UNETR", "Scratch UNETR"),
+        ("visreg_unetr_low_data", "unet_low_data", "VisReg UNETR", "3D Residual UNet"),
+        ("frozen_visreg_unetr_low_data", "nnunet_low_data", "Frozen UNETR", "3D nnU-Net"),
+        ("visreg_multiscale_low_data", "scratch_multiscale_low_data", "VisReg FPN", "Scratch FPN"),
+        ("frozen_visreg_multiscale_low_data", "scratch_multiscale_low_data", "Frozen FPN", "Scratch FPN"),
+    ]
+    frac_specs = [
+        ("frac_0_01", "1.0%"),
+        ("frac_0_05", "5.0%"),
+        ("frac_0_10", "10.0%"),
+        ("frac_0_25", "25.0%"),
+        ("frac_0_50", "50.0%"),
+    ]
+
+    rng = np.random.default_rng(seed)
+    rows: list[dict[str, Any]] = []
+
+    for frac_dir, frac_label in frac_specs:
+        for dir_a, dir_b, name_a, name_b in comparisons:
+            pa_list = sorted((base / dir_a / frac_dir / "eval" / "metrics").glob("*_per_case.csv"))
+            pb_list = sorted((base / dir_b / frac_dir / "eval" / "metrics").glob("*_per_case.csv"))
+            if not pa_list or not pb_list:
+                continue
+            dfa = pd.read_csv(pa_list[0]).set_index("patient_id")
+            dfb = pd.read_csv(pb_list[0]).set_index("patient_id")
+            common = dfa.index.intersection(dfb.index)
+            if len(common) < 2:
+                continue
+
+            a = dfa.loc[common, "Dice_Mean"].to_numpy(dtype=float)
+            b = dfb.loc[common, "Dice_Mean"].to_numpy(dtype=float)
+            if np.nanmax(a) <= 1.0:
+                a = a * 100.0
+                b = b * 100.0
+            valid = np.isfinite(a) & np.isfinite(b)
+            a, b = a[valid], b[valid]
+            diff = a - b
+            n_pairs = int(len(diff))
+            boot_idx = rng.integers(0, n_pairs, size=(n_boot, n_pairs))
+            ci_low, ci_high = np.percentile(np.mean(diff[boot_idx], axis=1), [2.5, 97.5])
+            _, p_val = wilcoxon(diff, zero_method="wilcox", alternative="two-sided")
+
+            rows.append(
+                {
+                    "Fraction": frac_label,
+                    "Model A": name_a,
+                    "Model B": name_b,
+                    "Mean A (%)": f"{float(np.mean(a)):.2f}",
+                    "Mean B (%)": f"{float(np.mean(b)):.2f}",
+                    "Mean Diff (pp)": f"{float(np.mean(diff)):+.2f}",
+                    "95% Bootstrap CI (pp)": f"[{ci_low:+.2f}, {ci_high:+.2f}]",
+                    "Wilcoxon p-value": f"{float(p_val):.4g}",
+                    "N_patients": n_pairs,
+                }
+            )
+
+    sig_df = pd.DataFrame(rows)
+    if output_dir and not sig_df.empty:
+        out_path = Path(output_dir).resolve()
+        target = out_path / "reports" if out_path.name == "outputs" else out_path
+        target.mkdir(parents=True, exist_ok=True)
+        sig_df.to_csv(target / "low_data_paired_significance_3d.csv", index=False)
+        with open(target / "low_data_paired_significance_3d.md", "w", encoding="utf-8") as f:
+            f.write("# 3D Low-Data Paired Statistical Significance (Wilcoxon & 10,000-Resample Bootstrap)\n\n")
+            f.write(sig_df.to_markdown(index=False))
+            f.write("\n")
+
+    return sig_df
+
+

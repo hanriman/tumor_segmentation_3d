@@ -1,0 +1,140 @@
+\documentclass[11pt,a4paper,oneside]{report}
+
+% --- Encoding & Typography ---
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[margin=1.0in,headheight=14pt]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+\emergencystretch=1.5em
+
+% --- Mathematics & Theorems ---
+\usepackage{amsmath,amssymb,amsthm,mathtools,amsfonts}
+\newtheorem{theorem}{Theorem}[chapter]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{definition}[theorem]{Definition}
+
+% --- Tables, Figures & Algorithms ---
+\usepackage{graphicx}
+\graphicspath{{figures/}{../latex/figures/}}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+
+% --- Code Listings (Appendix C) ---
+\usepackage{listings}
+\definecolor{codebg}{RGB}{248,249,250}
+\definecolor{codeframe}{RGB}{210,215,220}
+\definecolor{codekw}{RGB}{0,92,197}
+\definecolor{codecm}{RGB}{106,115,125}
+\definecolor{codestr}{RGB}{3,47,98}
+\lstset{
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{codeframe},
+  basicstyle=\ttfamily\footnotesize\singlespacing,
+  keywordstyle=\color{codekw}\bfseries,
+  commentstyle=\color{codecm}\itshape,
+  stringstyle=\color{codestr},
+  numbers=left,
+  numberstyle=\tiny\color{codecm},
+  numbersep=8pt,
+  breaklines=true,
+  showstringspaces=false,
+  tabsize=4,
+  captionpos=b
+}
+
+% Headers, Footers & Chapter Styling
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize\nouppercase{\leftmark}}
+\fancyfoot[C]{\footnotesize\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\fancypagestyle{plain}{%
+  \fancyhf{}
+  \fancyfoot[C]{\footnotesize\thepage}
+  \renewcommand{\headrulewidth}{0pt}
+}
+
+\usepackage{titlesec}
+\titleformat{\chapter}[display]
+  {\normalfont\huge\bfseries}
+  {\chaptertitlename\ \thechapter}{14pt}{\Huge}
+\titlespacing*{\chapter}{0pt}{-10pt}{22pt}
+
+% --- Bibliography & Hyperlinks ---
+\usepackage[authoryear,round]{natbib}
+\usepackage[colorlinks=true,linkcolor=blue!55!black,citecolor=blue!55!black,urlcolor=blue!55!black,hypertexnames=false]{hyperref}
+
+% --- Institutional Metadata ---
+\input{config/metadata}
+
+\begin{document}
+
+% =========================================================================
+% 1. FRONT MATTER
+% =========================================================================
+\pagenumbering{roman}
+
+\input{frontmatter/titlepage}
+\clearpage
+
+\input{frontmatter/abstract}
+\clearpage
+
+\input{frontmatter/acknowledgments}
+\clearpage
+
+\tableofcontents
+\clearpage
+
+\phantomsection
+\addcontentsline{toc}{chapter}{\listfigurename}
+\listoffigures
+\clearpage
+
+\phantomsection
+\addcontentsline{toc}{chapter}{\listtablename}
+\listoftables
+\clearpage
+
+\input{frontmatter/abbreviations}
+\clearpage
+
+% =========================================================================
+% 2. BODY CHAPTERS (STANDARD 5-CHAPTER MODEL)
+% =========================================================================
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+\input{chapters/ch01_introduction}
+\input{chapters/ch02_literature_review}
+\input{chapters/ch03_methodology}
+\input{chapters/ch04_results}
+\input{chapters/ch05_discussion_conclusion}
+
+% =========================================================================
+% 3. BACK MATTER
+% =========================================================================
+\clearpage
+\phantomsection
+\addcontentsline{toc}{chapter}{Bibliography}
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\appendix
+\input{appendices/app_a_raw_tables}
+\input{appendices/app_c_implementation}
+
+\end{document}

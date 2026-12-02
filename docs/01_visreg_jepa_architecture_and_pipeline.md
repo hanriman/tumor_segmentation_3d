@@ -1,6 +1,6 @@
 # 3D VISReg JEPA: Architecture & End-to-End Pipeline
 
-*Authoritative architectural specification and end-to-end dataflow for the `thesis_3d` codebase.*
+*Authoritative architectural specification and end-to-end dataflow for **3D Self-Supervised Latent Representation Learning for Volumetric Brain Tumor MRI Segmentation** (`thesis_3d`).*
 
 ---
 

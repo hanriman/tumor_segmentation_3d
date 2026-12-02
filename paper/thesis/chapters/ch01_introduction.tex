@@ -1,0 +1,113 @@
+\chapter{Introduction}
+\label{ch:introduction}
+
+\section{Clinical Background: Volumetric Brain Glioma Neuroimaging}
+\label{sec:intro_clinical}
+
+Diffuse adult gliomas, encompassing World Health Organization (WHO) Grade 4 glioblastomas and lower-grade infiltrative astrocytomas, represent the most aggressive and biologically heterogeneous primary malignancies of the central nervous system~\citep{menze2014multimodal,bakas2018identifying,brats2024}. Unlike well-circumscribed solid neoplasms in peripheral organs, gliomas exhibit pervasive three-dimensional infiltration along white matter axonal fiber tracts, irregular perivascular angiogenesis, central hemorrhagic necrosis, and extensive vasogenic edema. Accurate, reproducible three-dimensional delineation of tumor sub-compartments directly governs clinical decision-making across the entire neuro-oncological care continuum: pre-operative neurosurgical resection planning, maximal safe margin targeting, conformal intensity-modulated radiotherapy dose sculpting, and longitudinal post-treatment surveillance of tumor recurrence versus treatment-induced pseudoprogression~\citep{deverdier2024brats}.
+
+Because distinct pathophysiological sub-compartments exhibit markedly different proton relaxation behaviors, standard clinical neuroimaging protocols acquire four co-registered multi-parametric Magnetic Resonance Imaging (MRI) sequences per patient~\citep{menze2014multimodal}:
+\begin{enumerate}
+    \item \textbf{Native $T_1$-weighted (T1)}: Depicts macroscopic structural brain anatomy, gray--white matter boundaries, and gross mass effect or ventricular compression.
+    \item \textbf{Post-contrast $T_1$-weighted (T1c / T1ce)}: Following intravenous gadolinium chelate administration, blood--brain barrier breakdown produces hyperintense enhancement along the actively proliferating angiogenic rim (\emph{Enhancing Tumor}, ET) surrounding hypointense central necrosis (\emph{Non-Enhancing Tumor Core}, NETC).
+    \item \textbf{$T_2$-weighted (T2)}: Highlights fluid-rich pathology, delineating both tumor bulk and surrounding tissue water accumulation.
+    \item \textbf{$T_2$-Fluid-Attenuated Inversion Recovery (FLAIR)}: Suppresses cerebrospinal fluid signal to expose diffuse infiltrative peritumoral edema and non-enhancing FLAIR hyperintensity (\emph{Surrounding Non-Enhancing FLAIR Hyperintensity}, SNFH), establishing the outer envelope of the \emph{Whole Tumor} (WT).
+\end{enumerate}
+
+In the post-treatment clinical setting formalized by the BraTS 2024 Adult Glioma (GLI) challenge~\citep{brats2024,deverdier2024brats}, surgical resection additionally introduces a fifth anatomical entity: the fluid-filled \emph{Resection Cavity} (RC), which must be distinguished from active necrotic tumor core to prevent false-positive recurrence estimates.
+
+\paragraph{Why Native 3D Volumetric Processing Matters}
+Historically, computational memory limitations encouraged slice-by-slice 2D segmentation along the axial plane. However, reducing volumetric MRI to independent 2D slices introduces three severe biophysical and methodological liabilities:
+\begin{itemize}
+    \item \textbf{Through-Plane Continuity Loss}: Glioma infiltration and white matter tract topology are intrinsically three-dimensional; 2D processing discards superior--inferior ($z$-axis) intensity gradients and volumetric surface curvature, producing jagged inter-slice stepping artifacts~\citep{cciccek20163d,milletari2016vnet}.
+    \item \textbf{Loss of Orthogonal Anatomical Context}: Neuroradiologists routinely cross-reference axial, coronal, and sagittal views simultaneously to disambiguate ambiguous hyperintensities near the ventricles, corpus callosum, or resection margins. Slice-wise 2D architectures cannot integrate orthogonal context.
+    \item \textbf{Anisotropic Boundary Metric Distortion}: Clinical surface accuracy metrics such as the 95th percentile symmetric Hausdorff Distance ($\text{HD95}$) operate over 3D morphological surfaces~\citep{taha2015metrics,huttenlocher1993comparing}; evaluating 2D slice predictions distorts physical boundary localization across the through-plane axis.
+\end{itemize}
+Consequently, contemporary state-of-the-art neuro-oncological segmentation operates directly on full three-dimensional volumes~\citep{isensee2021nnunet,hatamizadeh2022unetr}.
+
+\section{The Volumetric Annotation Bottleneck}
+\label{sec:intro_bottleneck}
+
+Fully supervised 3D convolutional neural networks (3D CNNs), anchored by 3D U-Net~\citep{cciccek20163d}, V-Net~\citep{milletari2016vnet}, and the self-configuring 3D nnU-Net framework~\citep{isensee2021nnunet}, have achieved remarkable accuracy whenever hundreds of densely labeled multi-modal scans are available. Their inductive bias aligns naturally with volumetric boundary estimation: localized $3 \times 3 \times 3$ convolutional kernels preserve translation equivariance, while multi-resolution horizontal skip connections route high-frequency spatial gradients directly from early encoder stages into the upsampling decoder.
+
+Despite their empirical success under abundant supervision, fully supervised 3D pipelines confront two major barriers in real-world clinical deployment:
+\begin{enumerate}
+    \item \textbf{Prohibitive Manual Contouring Cost}: Generating multi-compartment ground-truth masks (NETC, SNFH, ET, RC) across $155$ contiguous axial slices per patient requires extensive expert neuroradiologist effort, multi-rater consensus protocols, and specialized quality control, with documented inter-observer Dice variability often exceeding $10\text{--}20\%$ on subtle enhancing margins~\citep{menze2014multimodal}. When a hospital introduces a new scanner protocol, pediatric cohort, or rare pathology, assembling hundreds of freshly annotated 3D scans is rarely feasible; typical institutional pilot datasets contain only $10$ to $60$ labeled patients.
+    \item \textbf{Vulnerability to Acquisition Shift and Missing Sequences}: Real clinical acquisitions are frequently compromised by motion artifacts, hardware constraints, renal contraindications to gadolinium contrast agents, or emergency scan truncation, resulting in incomplete sequence protocols (e.g., FLAIR-only or T1c-only triage)~\citep{havaei2016hemis,dorent2019hetero}. Models trained purely through supervised cross-entropy and Dice losses on small labeled cohorts risk overfitting to brittle intensity correlations across all four channels.
+\end{enumerate}
+
+Self-Supervised Learning (SSL) promises a compelling resolution: pre-training a general volumetric representation backbone on large pools of readily available \emph{unannotated} clinical MRI scans, followed by rapid adaptation to downstream segmentation using only a small fraction of labeled volumes.
+
+\section{Self-Supervised Learning and the Voxel Paradox}
+\label{sec:intro_paradox}
+
+Self-supervised representation learning in vision has progressed through three primary families, each exhibiting distinct interactions with the physics of 3D brain MRI:
+
+\begin{itemize}
+    \item \textbf{Contrastive Learning (SimCLR, MoCo)}: Contrastive methods~\citep{chen2020simclr,he2020moco} pull augmented views of the same image together while pushing different instances apart as negative pairs. In brain MRI, however, all human subjects share identical macroscopic neuroanatomy (bilateral hemispheres, cerebral cortex, ventricles, brainstem). Treating different patients as negative pairs imposes systematic \emph{false-negative gradient penalties} on shared healthy anatomical structures.
+    \item \textbf{Generative Masked Modeling (3D MAE)}: Masked Autoencoders~\citep{he2022masked,feichtenhofer2022masked} avoid negative pairs by masking random volumetric patches and training a decoder to reconstruct raw voxel intensities. Yet raw MRI intensities are heavily contaminated by non-semantic acquisition artifacts: quadrature coil thermal noise following non-central Rician distributions~\citep{gudbjartsson1995rician}, smooth multiplicative $B_1$ radiofrequency coil bias fields~\citep{sled1998nonparametric}, and scanner-specific tissue speckle. Allocating model capacity to exact voxel intensity reconstruction encourages encoding uninformative acquisition noise rather than abstract anatomical semantics.
+    \item \textbf{Joint-Embedding Predictive Architectures (JEPA)}: Proposed by~\citet{lecun2022path} and instantiated for vision in I-JEPA~\citep{assran2023ijepa} and V-JEPA~\citep{bardes2024vjepa}, JEPA predicts masked target regions strictly in \emph{abstract latent representation space} rather than raw image space. By discarding the pixel/voxel reconstruction decoder, JEPA naturally filters out unpredictable high-frequency noise while learning semantic and geometric structure.
+\end{itemize}
+
+This architectural philosophy, however, introduces a sharp conceptual tension for medical image segmentation, which we term the \textbf{Voxel Paradox}:
+\begin{quote}
+\centering
+\emph{\textbf{Can a 3D architecture designed explicitly to avoid voxel-level reconstruction learn representations capable of dense, per-voxel multi-compartment brain tumor segmentation?}}
+\end{quote}
+
+At first glance, the two objectives pull in opposite directions. Dense volumetric segmentation requires voxel-accurate delineation of thin enhancing rims and irregular infiltrative boundaries across a $128^3$ spatial lattice, whereas latent-space JEPA pre-training intentionally abstracts away low-level voxel intensity variations over coarse $8 \times 8 \times 8$ volumetric patch tokens. If high-frequency spatial detail is suppressed during pre-training, it remains an open empirical question whether the resulting latent manifold retains sufficient spatial resolution for multi-compartment medical segmentation, and under precisely which data regimes and decoder architectures it outperforms strong supervised 3D CNNs.
+
+A second, equally consequential methodological challenge concerns \textbf{representation collapse prevention}. Because JEPA removes negative pairs, a trivial encoder mapping every 3D patch to a constant vector achieves zero prediction loss. Conventional JEPA formulations (I-JEPA, V-JEPA) rely on a dual-encoder Exponential Moving Average (EMA) momentum teacher network~\citep{grill2020bootstrap,assran2023ijepa}. In 3D volumetric neuroimaging, maintaining a duplicate teacher backbone nearly doubles parameter memory, demands brittle momentum schedules ($m \in [0.996, 1.0]$), and lacks formal theoretical guarantees against collapse. Recent advances in teacher-free statistical regularization, specifically LeJEPA/SIGReg~\citep{balestriero2025lejepa} and \textbf{Variance-Invariance-Sketching Regularization (VISReg)}~\citep{wu2026visreg}, replace the EMA teacher with explicit optimal-transport distribution matching. Extending VISReg to masked 3D volumetric JEPA pre-training offers a mathematically principled, memory-efficient single-encoder framework whose dense medical transfer behavior has not previously been characterized.
+
+\section{Research Questions and Hypotheses}
+\label{sec:intro_rqs}
+
+To investigate the Voxel Paradox and rigorously establish the boundary conditions of teacher-free 3D JEPA in clinical neuroimaging, this thesis formulates four specific, empirically testable research questions:
+
+\begin{description}
+    \item[\textbf{RQ1 (Dense Spatial Decodability):}] \emph{Do self-supervised 3D VisReg JEPA latent representations, learned purely via masked prediction without voxel reconstruction, retain localized spatial information sufficient for dense multi-compartment segmentation (WT, TC, ET), including when the pre-trained 3D ViT backbone is completely frozen?}
+    \begin{itemize}
+        \item \emph{Hypothesis H1}: Predicting anisotropic 3D masked target cuboids from spatially contiguous 3D context clusters compels the Vision Transformer to encode topological continuity across adjacent patches. Consequently, decoding intermediate frozen layers via a pure latent FPN will recover macroscopic tumor compartments without raw-image bypass, while pairing frozen latents with a lightweight convolutional stem (UNETR Hybrid) will approach end-to-end fine-tuning.
+    \end{itemize}
+
+    \item[\textbf{RQ2 (Label-Efficiency Boundary Conditions):}] \emph{Across strictly nested annotation budgets from $1\%$ ($12$ patients) to $100\%$ ($1{,}144$ patients) under a converged optimization protocol, where does 3D VisReg JEPA outperform matched from-scratch Vision Transformers ($\Delta_{\text{JEPA}}$) and deeply supervised 3D CNNs (3D nnU-Net, 3D Residual UNet), and where do convolutional inductive biases reclaim the ceiling?}
+    \begin{itemize}
+        \item \emph{Hypothesis H2}: Self-supervised pre-training will yield its largest statistically significant gains over both from-scratch ViTs and supervised CNNs in severe label scarcity ($\le 5\%$ labels, $12\text{--}58$ scans), whereas abundant supervised annotations ($\ge 25\%\text{--}100\%$) will allow dense localized 3D convolutional priors in 3D nnU-Net to match or surpass Vision Transformer architectures.
+    \end{itemize}
+
+    \item[\textbf{RQ3 (Teacher-Free Non-Collapse Geometry):}] \emph{Does decoupled center, scale, and Sliced-Wasserstein regularization (VISReg) applied on an auxiliary projector space prevent dimensional collapse in single-encoder 3D volumetric JEPA without an EMA teacher, and how does the resulting spectral geometry compare against supervised from-scratch 3D ViTs?}
+    \begin{itemize}
+        \item \emph{Hypothesis H3}: Decoupling coordinate variance anchoring from stop-gradient Sliced-Wasserstein shape matching on tissue-filtered projector tokens will eliminate dimensional collapse ($S^2 \gg 1$), yielding substantially higher encoder effective spectral rank than supervised from-scratch transformers while isolating the primary encoder manifold from rigid isotropic distortion.
+    \end{itemize}
+
+    \item[\textbf{RQ4 (Out-of-Distribution and Missing-Modality Resilience):}] \emph{How do 3D VisReg JEPA models compare against matched scratch transformers and supervised 3D CNNs under synthetic physical acquisition shifts (3D Rician coil noise, quadratic $B_1$ bias fields) and emergency single-sequence triage (FLAIR-only and T1c-only)?}
+    \begin{itemize}
+        \item \emph{Hypothesis H4}: Because 3D VisReg JEPA learns cross-sequence contextual completions under Random Modality Dropout during self-supervised pre-training, it will exhibit strong resilience under emergency missing-modality triage and shield Vision Transformers against single-sequence feature divergence relative to random initialization.
+    \end{itemize}
+\end{description}
+
+\section{Scope and Contributions}
+\label{sec:intro_contributions}
+
+To ensure rigorous scientific attribution, this thesis avoids confounding architectural capacity with self-supervised representation gains by constructing a \textbf{controlled eight-arm experimental matrix} on the BraTS 2024 Post-Treatment GLI benchmark ($1{,}621$ processed volumes; $N=242$ strictly held-out test patients). We evaluate fine-tuned 3D VisReg JEPA across two complementary decoders (pure latent Multi-Scale FPN and hybrid UNETR), alongside strictly matched from-scratch 3D ViT controls, frozen-backbone representation probes, and two established deeply supervised 3D convolutional baselines (3D nnU-Net / DynUNet and 3D Residual UNet), all sharing identical data splits, preprocessing, loss formulations, and 4-stage deep supervision parity.
+
+The primary contributions of this thesis are fivefold:
+\begin{enumerate}
+    \item \textbf{First Teacher-Free Single-Encoder 3D VisReg JEPA Framework for Volumetric Medical Segmentation}: We synthesize 3D spatial anisotropic masked target prediction (I-JEPA style) with brain-aware tissue filtering and decoupled Sliced-Wasserstein optimal transport regularization (VISReg) on an auxiliary 2-layer projector MLP. This eliminates EMA momentum teachers, trains stably over $200$ epochs ($6.92$ hours), and resolves the ``SWD air-spike'' pathology caused by empty background voxels in skull-stripped brain MRI.
+    \item \textbf{Evidence for Dense Frozen-Backbone Decodability}: We show that completely locking the pre-trained 3D ViT encoder (\texttt{freeze\_encoder=True}) achieves $63.18\%$ macro-average Dice ($80.39\%$ WT) with a pure latent FPN decoder (zero raw-image skips) and $69.34\%$ ($83.29\%$ WT, $62.38\%$ TC, $62.35\%$ ET) with a hybrid UNETR probe, surpassing fully trained Scratch UNETR ($68.19\%$, $+1.15\text{pp}$) and trailing end-to-end fine-tuned VisReg UNETR ($69.66\%$) by only $0.32\text{pp}$. Tissue-filtered spectral analysis shows that the VISReg-pre-trained encoder has more than double the effective dimensionality of the Scratch UNETR encoder ($S^2 = 69.13$ vs.\ $30.95$).
+    \item \textbf{Converged Low-Data Label Efficiency Characterization and Statistical Attribution}: Under a unified 60-epoch protocol with step-floor protection ($\text{min\_steps}=250$), nested quartile-stratified subsets ($1\%$ to $100\%$), validation checkpoint selection, and paired Wilcoxon / 10,000-resample bootstrap inference over $N=242$ patients, we map the exact boundary conditions of 3D SSL utility. Fine-tuned VisReg UNETR ranks \#1 overall at $1\%$ ($49.75\%$ vs.\ $43.32\%$ nnU-Net, $+6.43\text{pp}$, $p = 9.91 \times 10^{-8}$; vs.\ $44.13\%$ Scratch UNETR, $+5.62\text{pp}$, $p = 2.71 \times 10^{-10}$) and $5\%$ ($56.00\%$ vs.\ $52.49\%$ nnU-Net, $+3.51\text{pp}$, $p = 0.0029$), reaches an empirical crossover at $10\%$ ($56.00\text{--}56.46\%$), and yields to 3D nnU-Net at $\ge 25\%$ ($62.84\% \to 67.33\% \to 69.04\%$) while preserving a consistent positive $\Delta_{\text{JEPA}} > 0$ across all Transformer tiers.
+    \item \textbf{Out-of-Distribution Physical Perturbation and Missing-Modality Triage Evaluation}: We systematically benchmark continuous acquisition shifts (sign-preserving 3D Rician noise and per-sample quadratic $B_1$ bias fields) and emergency single-sequence protocols. VisReg UNETR achieves the top benchmark performance on FLAIR-only triage ($44.61\%$ vs.\ $39.79\%$ nnU-Net, $+4.82\text{pp}$) and delivers a $+12.67\text{pp}$ robustness shield over random initialization on T1c-only triage ($49.22\%$ vs.\ $36.55\%$).
+    \item \textbf{Reproducible Open-Source Benchmark Suite}: We document and validate an end-to-end reproducible PyTorch/MONAI software architecture backed by automated consistency tests, leakage-free base-patient stratification, guarded exact 3D HD95 surface distance evaluation, and decoupled validation acceleration ($18.7\times$ speedup).
+\end{enumerate}
+
+\section{Thesis Roadmap}
+\label{sec:intro_roadmap}
+
+The remainder of this thesis follows the standard five-chapter scientific structure:
+\begin{itemize}
+    \item \textbf{Chapter~\ref{ch:literature_review} (Literature Review)} surveys volumetric medical image segmentation, 3D Vision Transformers and hybrid decoders, self-supervised learning paradigms in computer vision and medical imaging, and the mathematical theory of non-collapse representation regularization from VICReg to LeJEPA/SIGReg and VISReg, synthesizing the specific research gap addressed in this work.
+    \item \textbf{Chapter~\ref{ch:methodology} (Methodology)} details the controlled eight-arm experimental design, BraTS 2024 GLI data governance and ethics considerations, volumetric preprocessing, the mathematical formulation and algorithmic implementation of 3D VisReg JEPA, all downstream decoder and convolutional baseline architectures, OOD physics models, and statistical evaluation protocols.
+    \item \textbf{Chapter~\ref{ch:results} (Results and Empirical Findings)} objectively presents empirical observations across six analyses: 200-epoch SSL pre-training convergence, full-data multi-region accuracy and latency, converged low-data label efficiency with paired significance tests, OOD scanner shifts and missing-modality triage, mechanistic latent geometry and frozen probing, and multi-planar qualitative visualizations.
+    \item \textbf{Chapter~\ref{ch:discussion_conclusion} (Discussion and Conclusion)} interprets the findings in light of RQ1--RQ4 and prior literature, provides an actionable clinical model-selection guide, candidly delineates seven methodological limitations, proposes concrete future directions, and summarizes the thesis conclusions.
+    \item \textbf{Back Matter (Bibliography and Appendices A--B)} provides the complete reference list, full regional low-data and paired significance tables (Appendix~\ref{app:raw_tables}), and core PyTorch implementation listings with reproducibility commands (Appendix~\ref{app:implementation}).
+\end{itemize}

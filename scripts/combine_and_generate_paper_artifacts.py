@@ -25,8 +25,10 @@ if str(PROJECT_ROOT / "src") not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT / "src"))
 from brats_jepa_3d.utils.aggregation import (
     aggregate_low_data_summaries,
+    aggregate_low_label_suite,
     aggregate_master_benchmarks,
     aggregate_ood_summaries,
+    compute_low_label_paired_significance,
     compute_paired_significance_table,
     discover_experiment_directories,
     export_latex_tables,
@@ -140,23 +142,38 @@ def main():
     else:
         print("⚠️ No master benchmark files found across experiment folders.")
 
-    # 3. Aggregate Low-Data Label Efficiency Curves
+    # 3. Aggregate OOD Robustness Summaries first (so 60-epoch no-TTA 100% Clean Baseline is fresh)
     print("\n" + "-" * 50)
-    print("2️⃣ Aggregating Low-Data Label Efficiency Benchmarks...")
-    low_data_df = aggregate_low_data_summaries(exp_dirs, output_dir=outputs_root)
-    if not low_data_df.empty:
-        print(low_data_df.to_markdown(index=False))
-    else:
-        print("⚠️ No low-data summary files found across experiment folders.")
-
-    # 4. Aggregate OOD Robustness Summaries
-    print("\n" + "-" * 50)
-    print("3️⃣ Aggregating Out-of-Distribution (OOD) Stress Tests...")
+    print("2️⃣ Aggregating Out-of-Distribution (OOD) Stress Tests...")
     ood_df = aggregate_ood_summaries(exp_dirs, output_dir=outputs_root)
     if not ood_df.empty:
         print(ood_df.to_markdown(index=False))
     else:
         print("ℹ️ No OOD summary files found (or single-experiment evaluation).")
+
+    # 4. Aggregate Low-Data Label Efficiency Curves (prefer dedicated low_label/ suite when present)
+    print("\n" + "-" * 50)
+    print("3️⃣ Aggregating Low-Data Label Efficiency Benchmarks...")
+    low_label_dir = experiments_dir / "low_label"
+    if low_label_dir.is_dir():
+        low_data_df = aggregate_low_label_suite(
+            low_label_dir,
+            ood_summary_csv=reports_dir / "ood_3d_summary.csv",
+            output_dir=outputs_root,
+        )
+        low_sig_df = compute_low_label_paired_significance(
+            low_label_dir,
+            output_dir=outputs_root,
+        )
+        if not low_sig_df.empty:
+            print("\n  ✓ Computed Low-Data Paired Wilcoxon & Bootstrap Significance:")
+            print(low_sig_df.to_markdown(index=False))
+    else:
+        low_data_df = aggregate_low_data_summaries(exp_dirs, output_dir=outputs_root)
+    if not low_data_df.empty:
+        print(low_data_df.to_markdown(index=False))
+    else:
+        print("⚠️ No low-data summary files found across experiment folders.")
 
     # 4b. Compute Paired Statistical Significance Table (when per-case CSVs exist)
     sig_df = compute_paired_significance_table(exp_dirs, output_dir=outputs_root)

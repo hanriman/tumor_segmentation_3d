@@ -1,6 +1,6 @@
 # Forensic Codebase Audit & Tier 2 Pre-Training Upgrades
 
-*Authoritative documentation of the Phase 1 forensic audit remediations and Phase 2 Tier 2 algorithmic pre-training upgrades.*
+*Authoritative documentation of the Phase 1 forensic audit remediations and Phase 2 Tier 2 algorithmic pre-training upgrades for **3D Self-Supervised Latent Representation Learning for Volumetric Brain Tumor MRI Segmentation**.*
 
 ---
 
@@ -156,11 +156,11 @@ Following an exhaustive forensic audit against scientific integrity standards ([
 - **Remediation**:
   1. Set `rescale: bool = False` by default in [`RandomModalityDropout3D`](file:///Users/hanriman/Documents/master/thesis/thesis_3d/src/brats_jepa_3d/data/transforms.py), ensuring training-time modality dropout uses exact zero-imputation matching [`evaluate_ood_3d.py`](file:///Users/hanriman/Documents/master/thesis/thesis_3d/scripts/evaluate_ood_3d.py).
 
-### 4.4 Remediation IV: Low-Data Step-Budget Floor & Validation Selection
-- **Vulnerability**: Fixed 25-epoch training at $1\%$ labels ($12$ volumes, batch size $4$) yielded only $75$ gradient updates, and selecting the best low-data epoch directly on the test split risked optimistic selection bias.
+### 4.4 Remediation IV: Low-Data Step-Budget Floor, Early Stopping & Validation Selection
+- **Vulnerability**: Fixed 25-epoch training at $1\%$ labels ($12$ volumes, batch size $4$) yielded only $75$ gradient updates (starving supervised CNNs and preventing TC/ET convergence), and early runs lacked a dedicated validation-selected checkpointing loop across nested subsets.
 - **Remediation**:
-  1. Added `--min_steps 250` floor in [`scripts/evaluate_low_data_3d.py`](file:///Users/hanriman/Documents/master/thesis/thesis_3d/scripts/evaluate_low_data_3d.py) so every low-data fraction receives at least $250$ gradient updates.
-  2. Selects the best checkpoint strictly on the validation split (`val_loader`) before evaluating the selected checkpoint once on `test_loader`.
+  1. Added `--min_steps 250` floor in [`scripts/evaluate_low_data_3d.py`](file:///Users/hanriman/Documents/master/thesis/thesis_3d/scripts/evaluate_low_data_3d.py) and [`src/brats_jepa_3d/training/supervised_trainer.py`](file:///Users/hanriman/Documents/master/thesis/thesis_3d/src/brats_jepa_3d/training/supervised_trainer.py), expanding $1\%$ training to an $84$-epoch ceiling while aligning $5\%\text{--}50\%$ with the full $60$-epoch cosine schedule (`--min_epochs 30 --patience 10`).
+  2. Executed the dedicated 8-notebook parallel low-label suite ([`notebooks/low_label/`](file:///Users/hanriman/Documents/master/thesis/thesis_3d/notebooks/low_label)) with strictly nested subsets ($\mathcal{S}_{1\%} \subset \mathcal{S}_{5\%} \subset \mathcal{S}_{10\%} \subset \mathcal{S}_{25\%} \subset \mathcal{S}_{50\%}$), validation-selected `_best.pt` checkpoints, and 242-case per-patient test evaluations aggregated via [`aggregate_low_label_suite`](file:///Users/hanriman/Documents/master/thesis/thesis_3d/src/brats_jepa_3d/utils/aggregation.py) with paired Wilcoxon & bootstrap significance testing.
 
 ### 4.5 Remediation V: Intracranial Brain-Tissue Decoupling in Effective Rank
 - **Vulnerability**: Because $\approx 60\%$ of brain MRI volumes consist of background air zeros ($X=0$), over half of all tokens fed into `compute_representation_collapse_metrics` were deterministic functions of static sinusoidal positional embeddings, contaminating Effective Spectral Rank ($S^2$).

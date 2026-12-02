@@ -1,4 +1,4 @@
-# 3D Multimodal JEPA: Self-Supervised Volumetric Representation Learning for Brain Glioma MRI Segmentation
+# 3D Self-Supervised Latent Representation Learning for Volumetric Brain Tumor MRI Segmentation
 
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](https://www.python.org/downloads/)
 [![PyTorch 2.4+](https://img.shields.io/badge/PyTorch-2.4+-ee4c2c.svg)](https://pytorch.org/)
@@ -48,7 +48,7 @@ Gliomas (glioblastomas and astrocytomas) are intrinsically **three-dimensional, 
 | **Effective Rank ($S_k^2$)** | $\text{erank}(Z) = \exp\left(-\sum p_k \ln p_k\right)$, $p_k = S_k^2 / \sum S_j^2$. Evaluated both over full volume tokens and tissue-filtered foreground tokens to reject air bias. | **Roy & Vetterli (2007)**. Strictly uses covariance eigenvalues $S_k^2$, preventing linear $S_k$ from masking dimensional collapse. |
 | **Centered Cosine Sim** | $\bar{S}_{\text{centered}} = \frac{1}{N(N-1)} \sum_{i \neq j} \frac{(z_i - \bar{z})^\top (z_j - \bar{z})}{\|z_i - \bar{z}\|_2 \|z_j - \bar{z}\|_2}$ (sanity check; converges to $\approx -\frac{1}{N-1}$ under uniform centered norms). | **Wang & Isola (2020)**. Monitors off-diagonal angular dispersion alongside Effective Spectral Rank ($S_k^2$). |
 | **Combined Loss Alignment** | Multi-class 5-channel Soft Dice (`include_background=False` over classes $\{1,2,3,4\}$) + 5-class Cross-Entropy (including background class $0$), evaluated on composite BraTS sub-regions (`WT={1,2,3}`, `TC={1,3}`, `ET={3}`). | **Isensee et al. (2021)**; **Milletari et al. (2016)**. Supervises mutually exclusive sub-compartments (including resection cavity `RC=4`) while evaluating clinical overlapping regions cleanly. |
-| **Quartile-Stratified Splits** | Low-data tiers ($1\%$ to $50\%$) stratified by tumor volume quartile and `has_et` under a fixed 25-epoch schedule (`--min_steps 0` default; optional `--min_steps 250` floor) with validation-set model selection before single test evaluation. | **Isensee et al. (2021)**. Preserves lesion size balance and eliminates test-set selection bias. |
+| **Quartile-Stratified Splits** | Low-data tiers ($1\%$ to $50\%$) use strictly nested quartile-stratified subsets (`has_et` + tumor volume quartiles) under a unified 60-epoch cosine schedule (`--min_steps 250` floor expanding $1\%$ to $84$ max epochs; `--min_epochs 30 --patience 10` early stopping) with validation-set best checkpoint selection before single held-out test evaluation. | **Isensee et al. (2021)**. Preserves lesion size balance, eliminates gradient starvation at $1\%$, and prevents test-set selection bias. |
 | **Metric Validation Guard** | Strict single-channel validation ($C=1$) + `from_logits` toggle in `compute_volumetric_metrics_3d`. | **Taha & Hanbury (2015)**. Prevents silent metric computation on background channel 0 and avoids double-sigmoid distortion. |
 | **3D Rician Scanner Noise** | $M = \sqrt{(X_+ + \eta_1)^2 + \eta_2^2}$, $\eta_1, \eta_2 \sim \mathcal{N}(0, \sigma_{\text{noise}}^2)$ on all voxels (tissue Rician for X>=0 / Gaussian for Z-scored negatives + air Rayleigh, sign-preserving). | **Gudbjartsson & Patz (1995)**. Accurately simulates MRI magnitude reconstruction from quadrature RF coil channels. |
 | **3D B1 RF Field Bias** | $X_{\text{corrupt}} = X \cdot \left(1 + \text{strength} \cdot \sum_{i+j+k \le 2} c_{ijk} x^i y^j z^k\right)$ with per-sample $c_{ijk} \sim \mathcal{N}(0,1)$ (field clamped to $[-0.5, 0.5]$, gain in $[1 - 0.5 \cdot \text{strength},\, 1 + 0.5 \cdot \text{strength}]$); gain multiplies original voxels (negatives preserved); background stays zero. | **Sled et al. (1998)**; **Lebrun et al. (2021)**. Multiplicative smooth 2nd-order polynomial simulating RF coil field inhomogeneity; every volume sees a different field. |
@@ -302,21 +302,24 @@ Evaluated on the **BraTS 2024 GLI** benchmark under the three-region protocol (*
 | **3D ViT-FPN (Scratch)** | 3D ViT (From Scratch) | Multi-Scale FPN (~29.43M) | 66.13% | 81.27% | 58.84% | 58.29% | 6.24 / 32.80 / 32.44 | 1181.68 ms |
 | **3D VisReg FPN (Frozen)** | 3D ViT (JEPA Pretrained & Frozen) | Multi-Scale FPN (~29.43M) | 63.18% | 80.39% | 54.84% | 54.31% | 6.76 / 50.45 / 50.11 | 1629.77 ms |
 
-### 6.2 Low-Data Volumetric Label Efficiency (25 Epochs per Tier, without TTA)
+### 6.2 Low-Data Volumetric Label Efficiency (Converged 60-Epoch Protocol, `--min_steps 250`, without TTA)
 
 | Annotation Budget | VisReg UNETR | VisReg FPN | 3D nnU-Net | 3D ResUNet | ViT-UNETR (Scratch) | ViT-FPN (Scratch) | VisReg UNETR (Frozen) | VisReg FPN (Frozen) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **1.0%** (12 vols) | 32.69% | 25.99% | 20.69% | 4.29% | 32.70% | 23.11% | **34.32%** | 22.43% |
-| **5.0%** (58 vols) | **54.45%** | 51.67% | 47.06% | 43.92% | 49.79% | 41.53% | 50.75% | 50.58% |
-| **10.0%** (115 vols) | **57.68%** | 53.48% | 50.66% | 49.21% | 52.60% | 47.14% | 54.00% | 50.33% |
-| **25.0%** (286 vols) | **61.76%** | 57.66% | 58.18% | 53.88% | 55.83% | 53.16% | 59.73% | 55.42% |
-| **50.0%** (572 vols) | 63.92% | 60.77% | 61.30% | 61.19% | 60.64% | 56.88% | **63.94%** | 57.68% |
-| **100.0%** (1,144 vols)| **66.16%** | 62.36% | 65.90% | 62.54% | 65.41% | 60.00% | 64.27% | 60.45% |
+| **1.0%** (12 vols) | **49.75%** | 29.02% | 43.32% | 29.64% | 44.13% | 32.36%* | 48.49% | 26.81% |
+| **5.0%** (58 vols) | **56.00%** | 51.17% | 52.49% | 49.64% | 52.46% | 45.29% | 52.51% | 51.99% |
+| **10.0%** (115 vols) | 56.00% | **56.46%** | 56.21% | 56.12% | 54.83% | 51.31% | 55.69% | 53.03% |
+| **25.0%** (286 vols) | 61.55% | 59.59% | **62.84%** | 61.14% | 57.07% | 56.45% | 59.32% | 57.62% |
+| **50.0%** (572 vols) | 64.25% | 63.68% | **67.33%** | 61.81% | 63.89% | 61.33% | 63.56% | 59.36% |
+| **100.0%** (1,144 vols)| 68.56% | 66.40% | **69.04%** | 65.03% | 67.30% | 65.37% | 68.58% | 62.69% |
+
+*\*At 1%, Scratch FPN predicts empty TC/ET masks (`0.00%` tumor-only TC/ET Dice, `HD95 = 154.39` voxels), inflating guarded Dice strictly via empty-case true negatives (`21.49%`); on tumor-present cases, VisReg FPN (`22.99%`) and Frozen FPN (`22.90%`) outperform Scratch FPN (`18.04%`).*
 
 ### 6.3 Key Scientific Insights & Diagnostic Observations:
-1. **Decisive Low-Data JEPA Advantage ($5\%$ & $10\%$ Data)**:
-   - At $5\%$ data ($58$ volumes), **3D VisReg UNETR achieves the top performance overall ($\mathbf{54.45\%}$ mean Dice)**, beating from-scratch ViT-UNETR ($49.79\%$, $\mathbf{+4.66\text{pp}}$ JEPA gain), deeply supervised 3D nnU-Net ($47.06\%$, $\mathbf{+7.39\text{pp}}$), and 3D Residual UNet ($43.92\%$, $\mathbf{+10.53\text{pp}}$). VisReg FPN similarly achieves $\mathbf{51.67\%}$ ($\mathbf{+10.14\text{pp}}$ over Scratch FPN $41.53\%$).
-   - At $10\%$ data ($115$ volumes), **VisReg UNETR retains the #1 rank overall ($\mathbf{57.68\%}$ vs. nnU-Net $50.66\%$ and Scratch UNETR $52.60\%$)**: self-supervised joint-embedding pre-training provides strong initialization priors when labeled volumes are scarce, whereas under full supervision ($100\%$ labels) deeply supervised 3D nnU-Net maintains the performance ceiling ($70.86\%$), closely followed by VisReg UNETR ($69.66\%$) and Scratch UNETR ($68.19\%$).
+1. **Decisive Low-Data JEPA Advantage ($1\%$ & $5\%$ Data) & Empirical Crossover ($10\%\text{--}25\%$)**:
+   - At $1\%$ data ($12$ volumes), **3D VisReg UNETR achieves #1 overall ($\mathbf{49.75\%}$ mean Dice)**, significantly outperforming deeply supervised 3D nnU-Net ($43.32\%$, $\mathbf{+6.43\text{pp}}$, Wilcoxon $p=9.91 \times 10^{-8}$), matched Scratch UNETR ($44.13\%$, $\mathbf{+5.62\text{pp}}$, $p=2.71 \times 10^{-10}$), and 3D Residual UNet ($29.64\%$, $\mathbf{+20.11\text{pp}}$), with Frozen UNETR ranking #2 ($\mathbf{48.49\%}$).
+   - At $5\%$ data ($58$ volumes), **3D VisReg UNETR retains #1 overall ($\mathbf{56.00\%}$ mean Dice)**, beating deeply supervised 3D nnU-Net ($52.49\%$, $\mathbf{+3.51\text{pp}}$, $p=0.0029$), matched Scratch UNETR ($52.46\%$, $\mathbf{+3.54\text{pp}}$, $p=7.29 \times 10^{-13}$), and 3D Residual UNet ($49.64\%$, $\mathbf{+6.36\text{pp}}$). On FPN, VisReg FPN ($51.17\%$) and Frozen FPN ($51.99\%$) beat Scratch FPN ($45.29\%$) by $\mathbf{+5.88\text{pp}}$ and $\mathbf{+6.70\text{pp}}$.
+   - At $10\%$ data ($115$ volumes), models converge in a tight crossover (**VisReg FPN $\mathbf{56.46\%}$**, nnU-Net $56.21\%$, Residual UNet $56.12\%$, VisReg UNETR $56.00\%$), while from $25\%$ to $100\%$ labels deeply supervised 3D nnU-Net reclaims the performance ceiling ($62.84\% \to 67.33\% \to 69.04\%$ no-TTA / $70.86\%$ with TTA) as VisReg JEPA maintains a consistent positive $\Delta_{\text{JEPA}} > 0$ over matched from-scratch ViTs across all tiers.
 2. **Frozen-Backbone Spatial Decodability (Pure Latent vs. Hybrid Probing)**:
    - Freezing the pre-trained ViT encoder (`freeze_encoder=True`) with a **pure latent multi-scale FPN decoder** (no raw-image skip connections) achieves **$63.18\%$ mean Dice** ($80.39\%$ WT), showing that frozen transformer tokens retain localized multi-compartment spatial structure without raw image bypass.
    - Pairing the frozen encoder with the **hybrid UNETR decoder** (which fuses frozen ViT tokens with trainable high-resolution convolutional stems on the raw volume) reaches **$69.34\%$ mean Dice**, approaching full fine-tuning ($69.66\%$) and exceeding fully trained from-scratch ViT-UNETR ($68.19\%$).

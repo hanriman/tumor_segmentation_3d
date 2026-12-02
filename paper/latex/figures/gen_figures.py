@@ -90,18 +90,18 @@ def find_col(df, *keywords, exclude=None):
 # -------------------------------------------------------------
 def plot_low_data_efficiency():
     fractions = [1, 5, 10, 25, 50, 100]
-    volume_counts = [11, 58, 115, 286, 572, 1144]
+    volume_counts = [12, 58, 115, 286, 572, 1144]
     x = np.arange(len(fractions))
 
-    # Empirical ground truth defaults from latest validated runs
-    nnunet = np.array([20.69, 47.06, 50.66, 58.18, 61.30, 65.90])
-    unet = np.array([4.29, 43.92, 49.21, 53.88, 61.19, 62.54])
-    unetr_scratch = np.array([32.70, 49.79, 52.60, 55.83, 60.64, 65.41])
-    unetr_visreg = np.array([32.69, 54.45, 57.68, 61.76, 63.92, 66.16])
-    fpn_scratch = np.array([23.11, 41.53, 47.14, 53.16, 56.88, 60.00])
-    fpn_visreg = np.array([25.99, 51.67, 53.48, 57.66, 60.77, 62.36])
-    unetr_frozen = np.array([34.32, 50.75, 54.00, 59.73, 63.94, 64.27])
-    fpn_frozen = np.array([22.43, 50.58, 50.33, 55.42, 57.68, 60.45])
+    # Empirical ground truth defaults from converged 60-epoch low-label suite (no TTA)
+    nnunet = np.array([43.32, 52.49, 56.21, 62.84, 67.33, 69.04])
+    unet = np.array([29.64, 49.64, 56.12, 61.14, 61.81, 65.03])
+    unetr_scratch = np.array([44.13, 52.46, 54.83, 57.07, 63.89, 67.30])
+    unetr_visreg = np.array([49.75, 56.00, 56.00, 61.55, 64.25, 68.56])
+    fpn_scratch = np.array([32.36, 45.29, 51.31, 56.45, 61.33, 65.37])
+    fpn_visreg = np.array([29.02, 51.17, 56.46, 59.59, 63.68, 66.40])
+    unetr_frozen = np.array([48.49, 52.51, 55.69, 59.32, 63.56, 68.58])
+    fpn_frozen = np.array([26.81, 51.99, 53.03, 57.62, 59.36, 62.69])
 
     low_data_csv = OUTPUTS_DIR / "low_data_3d_summary.csv"
     if low_data_csv.exists():
@@ -154,55 +154,55 @@ def plot_low_data_efficiency():
     ax.plot(x, unetr_frozen, marker="*", color=COLOR_UNETR_FROZEN, label="Frozen UNETR", linestyle=":", linewidth=2.0, zorder=4)
     ax.plot(x, fpn_frozen, marker="P", color=COLOR_FPN_FROZEN, label="Frozen FPN", linestyle=":", linewidth=1.8, zorder=3)
 
-    # Callout annotation at 1% data (Index 0) - Frozen Probe Leading
-    v1_frozen = unetr_frozen[0]
+    # Callout annotation at 1% data (Index 0) - VisReg UNETR Leading
+    v1_visreg = unetr_visreg[0]
+    diff1_nnunet = v1_visreg - nnunet[0]
+    diff1_scratch = v1_visreg - unetr_scratch[0]
     ax.annotate(
-        f"Frozen UNETR: {v1_frozen:.1f}%\n(+13.6pp vs nnU-Net)",
-        xy=(0, v1_frozen),
-        xytext=(0.05, 42.0),
-        arrowprops={"facecolor": COLOR_UNETR_FROZEN, "shrink": 0.08, "width": 1.2, "headwidth": 5},
-        fontsize=9.0,
+        f"1% Lead — VisReg UNETR: {v1_visreg:.2f}%\n(+{diff1_nnunet:.2f}pp vs nnU-Net, +{diff1_scratch:.2f}pp vs Scratch)",
+        xy=(0, v1_visreg),
+        xytext=(-0.18, 70.5),
+        arrowprops={"facecolor": COLOR_UNETR_VISREG, "shrink": 0.06, "width": 1.2, "headwidth": 5},
+        fontsize=8.6,
         fontweight="bold",
-        color=COLOR_UNETR_FROZEN,
-        bbox={"boxstyle": "round,pad=0.25", "facecolor": "#f0ffff", "edgecolor": COLOR_UNETR_FROZEN, "alpha": 0.95},
+        color=COLOR_UNETR_VISREG,
+        bbox={"boxstyle": "round,pad=0.28", "facecolor": "#f0fff0", "edgecolor": COLOR_UNETR_VISREG, "alpha": 0.95},
     )
 
-    # Callout annotation at 5% data (Index 1) - VisReg Pretraining Peak Advantage
+    # Callout annotation at 5% data (Index 1) - VisReg UNETR #1 Overall
     v5_visreg = unetr_visreg[1]
-    v5_scratch = unetr_scratch[1]
-    v5_nnunet = nnunet[1]
-    diff_scratch = v5_visreg - v5_scratch
-    diff_nnunet = v5_visreg - v5_nnunet
+    diff5_nnunet = v5_visreg - nnunet[1]
+    diff5_scratch = v5_visreg - unetr_scratch[1]
     ax.annotate(
-        f"VisReg UNETR: {v5_visreg:.1f}%\n(+{diff_scratch:.1f}pp vs Scratch, +{diff_nnunet:.1f}pp vs nnU-Net)",
+        f"5% Lead — VisReg UNETR: {v5_visreg:.2f}%\n(+{diff5_nnunet:.2f}pp vs nnU-Net, +{diff5_scratch:.2f}pp vs Scratch)",
         xy=(1, v5_visreg),
-        xytext=(0.4, 68.0),
-        arrowprops={"facecolor": COLOR_UNETR_VISREG, "shrink": 0.08, "width": 1.4, "headwidth": 6},
-        fontsize=9.5,
+        xytext=(0.75, 62.5),
+        arrowprops={"facecolor": COLOR_UNETR_VISREG, "shrink": 0.06, "width": 1.2, "headwidth": 5},
+        fontsize=8.6,
         fontweight="bold",
         color=COLOR_UNETR_VISREG,
-        bbox={"boxstyle": "round,pad=0.3", "facecolor": "#f0fff0", "edgecolor": COLOR_UNETR_VISREG, "alpha": 0.95},
+        bbox={"boxstyle": "round,pad=0.28", "facecolor": "#f0fff0", "edgecolor": COLOR_UNETR_VISREG, "alpha": 0.95},
     )
 
-    # Callout annotation at 10% data (Index 2)
-    v10_visreg = unetr_visreg[2]
+    # Callout annotation at 25%->50% Crossover - nnU-Net Overtakes
+    v50_nnunet = nnunet[4]
     ax.annotate(
-        f"VisReg UNETR: {v10_visreg:.1f}%\n(#1 Overall at 10%)",
-        xy=(2, v10_visreg),
-        xytext=(2.1, 62.0),
-        arrowprops={"facecolor": COLOR_UNETR_VISREG, "shrink": 0.08, "width": 1.2, "headwidth": 5},
-        fontsize=9.0,
+        f"CNN Re-emergence (>=25%)\nnnU-Net: {nnunet[3]:.1f}% -> {v50_nnunet:.1f}% -> {nnunet[5]:.1f}%",
+        xy=(4, v50_nnunet),
+        xytext=(3.10, 72.0),
+        arrowprops={"facecolor": COLOR_NNUNET, "shrink": 0.06, "width": 1.2, "headwidth": 5},
+        fontsize=8.6,
         fontweight="bold",
-        color=COLOR_UNETR_VISREG,
-        bbox={"boxstyle": "round,pad=0.25", "facecolor": "#f0fff0", "edgecolor": COLOR_UNETR_VISREG, "alpha": 0.9},
+        color=COLOR_NNUNET,
+        bbox={"boxstyle": "round,pad=0.28", "facecolor": "#f0f7ff", "edgecolor": COLOR_NNUNET, "alpha": 0.95},
     )
 
     ax.set_xticks(x)
     ax.set_xticklabels([f"{f}%\n({v} vols)" for f, v in zip(fractions, volume_counts)])
     ax.set_xlabel("Annotated Training Volume Fraction (BraTS 2024 GLI Patient Scans)")
     ax.set_ylabel("Macro-Average 3D Test Dice Score (%) [WT/TC/ET]")
-    ax.set_ylim(0.0, 75.0)
-    ax.set_title("Low-Data Volumetric Label Efficiency (BraTS 2024 GLI Protocol)")
+    ax.set_ylim(20.0, 79.0)
+    ax.set_title("Low-Data Volumetric Label Efficiency (60-Epoch Converged Protocol, No TTA)")
     ax.legend(loc="lower right", frameon=True, framealpha=0.95, edgecolor="#cccccc", ncol=2)
 
     out_png = FIG_DIR / "low_data_label_efficiency.png"

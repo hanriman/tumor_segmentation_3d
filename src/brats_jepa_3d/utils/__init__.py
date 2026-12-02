@@ -1,7 +1,9 @@
 from .aggregation import (
     aggregate_low_data_summaries,
+    aggregate_low_label_suite,
     aggregate_master_benchmarks,
     aggregate_ood_summaries,
+    compute_low_label_paired_significance,
     discover_experiment_directories,
     export_latex_tables,
 )
@@ -28,8 +30,10 @@ __all__ = [
     "TTA_FLIP_DIMS",
     "check_pool_match",
     "aggregate_low_data_summaries",
+    "aggregate_low_label_suite",
     "aggregate_master_benchmarks",
     "aggregate_ood_summaries",
+    "compute_low_label_paired_significance",
     "dataset_fingerprint",
     "discover_experiment_directories",
     "export_artifacts",

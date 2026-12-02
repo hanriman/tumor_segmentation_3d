@@ -61,7 +61,7 @@ def test_latex_table2_matches_csv():
     assert table_match is not None, "Could not locate Table 2 block (tab:low_data_results) in LaTeX"
     table_text = table_match.group(1)
 
-    # Map LaTeX table model rows to CSV column names
+    # Map LaTeX table model rows to CSV column names (all 8 benchmark architectures)
     model_mapping = {
         "3D nnU-Net": "3D nnU-Net [mean]",
         "3D Residual UNet": "3D UNet [mean]",
@@ -69,6 +69,8 @@ def test_latex_table2_matches_csv():
         "VisReg UNETR": "3D VisReg JEPA (UNETR) [mean]",
         "Scratch FPN": "3D ViT-FPN (From Scratch) [mean]",
         "VisReg FPN": "3D VisReg JEPA (FPN) [mean]",
+        "Frozen UNETR": "3D ViT-UNETR (Frozen) [mean]",
+        "Frozen FPN": "3D ViT-FPN (Frozen) [mean]",
     }
 
     fractions = ["1.0%", "5.0%", "10.0%", "25.0%", "50.0%", "100.0%"]
@@ -107,10 +109,16 @@ def test_docs03_matches_benchmark():
     assert "79.50%" not in docs_content, "Stale v1 79.50% score still present in docs/03"
     assert "72.31%" not in docs_content, "Stale v1 72.31% score still present in docs/03"
 
-    # Assert correct canonical numbers are present
-    assert "54.45%" in docs_content, "VisReg UNETR 5% score 54.45% missing from docs/03"
-    assert "49.79%" in docs_content, "ViT-UNETR Scratch 5% score 49.79% missing from docs/03"
-    assert "+4.66" in docs_content, "+4.66pp JEPA gain missing from docs/03"
+    # Assert old stale 25-epoch numbers are absent
+    assert "54.45%" not in docs_content, "Stale 25-epoch 54.45% score still present in docs/03"
+    assert "34.32%" not in docs_content, "Stale 25-epoch 34.32% score still present in docs/03"
+    assert "4.29%" not in docs_content, "Stale 25-epoch 4.29% score still present in docs/03"
+
+    # Assert new converged canonical numbers are present
+    assert "56.00%" in docs_content, "VisReg UNETR 5% score 56.00% missing from docs/03"
+    assert "52.46%" in docs_content, "ViT-UNETR Scratch 5% score 52.46% missing from docs/03"
+    assert "+3.54" in docs_content, "+3.54pp JEPA gain missing from docs/03"
+    assert "49.75%" in docs_content, "VisReg UNETR 1% score 49.75% missing from docs/03"
     assert "69.34%" in docs_content, "Frozen UNETR score 69.34% missing from docs/03"
     assert "70.86%" in docs_content, "3D nnU-Net score 70.86% missing from docs/03"
 
@@ -251,7 +259,7 @@ def test_paper_hyperparameters_consistent():
 
     assert "10-epoch linear warmup" in tex_content, "Paper should report 10-epoch linear warmup"
     assert r"\max(2, \lfloor 0.25 \times \text{vol} \rfloor)" in tex_content, "Paper §3.2 should report 0.25 tissue occupancy threshold"
-    assert "merely $75$ total gradient updates" in tex_content, "Paper §5.2 should report 75 gradient updates at 1% (batch_size=4)"
+    assert r"\text{min\_steps}=250" in tex_content, "Paper should report min_steps=250 step floor for low-data sweeps"
     assert r"Scratch FPN: $\text{erank}=46.38$ [$12.1\%$]" in tex_content, "Paper should report Scratch FPN Effective Rank 46.38 (12.1%)"
     assert "$M = 1024$" in tex_content, "Paper §3.2 should report M = 1024 SWD projections"
     assert "$M = 256$" not in tex_content, "Paper should not report stale M = 256 SWD projections"

@@ -1,0 +1,372 @@
+\chapter{Methodology}
+\label{ch:methodology}
+
+This chapter presents the complete experimental design, data governance protocol, mathematical formulation, neural architectures, optimization schedules, and statistical evaluation methodology developed to resolve the research questions defined in Chapter~\ref{ch:introduction}. Because evaluating self-supervised Vision Transformers against deeply supervised convolutional networks is vulnerable to subtle confounders (including longitudinal patient leakage, unequal deep supervision, raw-image skip bypasses, and gradient starvation under low annotation budgets), every methodological component is explicitly engineered for symmetric benchmark parity.
+
+\section{Controlled Eight-Arm Experimental Design and Attribution}
+\label{sec:meth_design}
+
+A pervasive limitation in empirical studies of self-supervised medical image segmentation is the conflation of \emph{architectural} differences (Vision Transformer self-attention and hybrid convolutional stems) with \emph{representational} differences (self-supervised pre-training versus random initialization). Comparing a pre-trained ViT-UNETR directly against a supervised 3D CNN cannot isolate whether an observed Dice gain stems from the self-supervised weights or from the UNETR decoder topology.
+
+To achieve rigorous scientific attribution, we construct a controlled \textbf{eight-arm experimental matrix} spanning four architectural families and three encoder initialization regimes:
+\begin{enumerate}
+    \item \textbf{Supervised 3D Convolutional Baselines} (2 arms): Deeply supervised \textbf{3D nnU-Net} (MONAI \texttt{DynUNet}, $22.75\text{ M}$ parameters)~\citep{isensee2021nnunet} and \textbf{3D Residual UNet} ($19.23\text{ M}$ parameters)~\citep{ronneberger2015u,cciccek20163d}, representing the established volumetric convolutional standards.
+    \item \textbf{Fine-Tuned 3D VisReg JEPA} (2 arms): Our 200-epoch self-supervised 3D ViT backbone paired with either a \textbf{pure latent Multi-Scale 3D FPN} decoder (\textbf{VisReg FPN}, $24.81\text{ M}$) or a \textbf{hybrid convolutional-skip UNETR} decoder (\textbf{VisReg UNETR}, $29.52\text{ M}$), fine-tuned end-to-end.
+    \item \textbf{Matched From-Scratch 3D ViT Controls} (2 arms): Byte-for-byte identical \textbf{Scratch FPN} ($24.81\text{ M}$) and \textbf{Scratch UNETR} ($29.52\text{ M}$) architectures trained from random weight initialization under the exact same optimizer, learning rate schedule, augmentation pipeline, and deep supervision heads.
+    \item \textbf{Frozen-Backbone Representation Probes} (2 arms): \textbf{Frozen FPN} and \textbf{Frozen UNETR}, which load the 200-epoch VisReg JEPA checkpoint and lock all Transformer encoder weights (\texttt{freeze\_encoder=True}), updating only decoder parameters.
+\end{enumerate}
+
+This factorial design permits exact additive decomposition of any performance difference between a pre-trained 3D JEPA model and a supervised 3D CNN reference:
+\begin{equation}
+    \Delta_{\text{Total}} = \Delta_{\text{Arch}} + \Delta_{\text{JEPA}},
+    \label{eq:meth_decomposition}
+\end{equation}
+where
+\begin{align}
+    \Delta_{\text{Arch}} &= \text{Score}(\text{ViT-Scratch}) - \text{Score}(\text{Supervised CNN}), \label{eq:meth_delta_arch} \\
+    \Delta_{\text{JEPA}} &= \text{Score}(\text{VisReg JEPA}) - \text{Score}(\text{ViT-Scratch}). \label{eq:meth_delta_jepa}
+\end{align}
+Here, $\Delta_{\text{Arch}}$ isolates the inductive-bias gap of the tokenized Vision Transformer + decoder topology relative to localized 3D convolutions, whereas $\Delta_{\text{JEPA}}$ isolates the pure representation dividend attributable to 200 epochs of teacher-free latent self-supervised pre-training. Meanwhile, contrasting \textbf{Frozen FPN} (zero raw-image bypass) against \textbf{Frozen UNETR} (trainable high-resolution convolutional stems) disentangles intrinsic latent decodability from multi-scale architectural synergy.
+
+Figure~\ref{fig:meth_system_overview} provides an end-to-end schematic of the unified data pipeline, single-encoder 3D VisReg JEPA pre-training, downstream decoder topologies, and supervised convolutional baselines.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{method_architecture_schematic.png}
+\caption{\textbf{End-to-End 3D VisReg JEPA and Controlled Benchmark Architecture.} (A) Multi-modal 4-channel $128^3$ volumetric input pipeline with intracranial Z-score standardization and zero-imputed Random Modality Dropout (RMD). (B) $8^3$-voxel tokenization ($4{,}096$ patch tokens) with 3D sinusoidal embeddings, six anisotropic target cuboids ($776$ tokens), and 26-connected BFS context clustering ($1{,}536$ tokens). (C) Single-encoder 3D ViT and narrow 4-block predictor trained via Smooth-$L_1$ loss against asymmetrically LayerNormed targets. (D) Auxiliary 2-layer Projector MLP ($384 \to 1024 \to 128$) applying decoupled Center, Scale, and 1D Sliced-Wasserstein Shape regularization strictly to tissue tokens. (E) Downstream pure-latent FPN and hybrid UNETR decoders. (F) Supervised 3D nnU-Net and 3D Residual UNet baselines under symmetric 4-stage deep supervision.}
+\label{fig:meth_system_overview}
+\end{figure}
+
+\section{Dataset, Clinical Ethics, and Data Governance}
+\label{sec:meth_data}
+
+\subsection{BraTS 2024 Adult Glioma (GLI) Cohort}
+All experiments are conducted on the official \textbf{BraTS 2024 Adult Glioma (GLI)} multi-institutional post-treatment dataset~\citep{brats2024,deverdier2024brats}, curated jointly by the RSNA, ASNR, and MICCAI societies. Native patient examinations are distributed in NIfTI format at $240 \times 240 \times 155$ voxels with $1.0\,\text{mm}^3$ isotropic spacing across four co-registered, skull-stripped structural MRI pulse sequences:
+\begin{itemize}
+    \item \textbf{T1-weighted (T1)}: Depicts macroscopic brain anatomy, gray/white matter interfaces, and hypointense necrotic cavities.
+    \item \textbf{Post-contrast T1-weighted (T1c)}: Highlights active blood--brain barrier disruption and vascularized enhancing tumor rims following intravenous gadolinium administration.
+    \item \textbf{T2-weighted (T2)}: Provides high fluid sensitivity delineating tumor mass, ventricular displacement, and peritumoral hyperintensity.
+    \item \textbf{T2-FLAIR (FLAIR)}: Suppresses free cerebrospinal fluid signal to isolate diffuse peritumoral edema and non-enhancing infiltrative glioma margins.
+\end{itemize}
+
+Expert consensus annotations assign every voxel one of five mutually exclusive integer labels: $0$ (background), $1$ (non-enhancing tumor core, NETC), $2$ (surrounding non-enhancing FLAIR hyperintensity, SNFH), $3$ (enhancing tissue, ET), and $4$ (post-surgical resection cavity, RC). Consistent with the official BraTS 2024 clinical protocol, models predict all five classes during training (preventing CSF-filled resection cavities from being misclassified as necrotic core), while evaluation aggregates active disease into three nested binary regions:
+\begin{align}
+    \mathbf{Y}_{\text{WT}} &= \mathbf{Y}_{\text{NETC}} \cup \mathbf{Y}_{\text{SNFH}} \cup \mathbf{Y}_{\text{ET}} = \{1, 2, 3\}, \\
+    \mathbf{Y}_{\text{TC}} &= \mathbf{Y}_{\text{NETC}} \cup \mathbf{Y}_{\text{ET}} = \{1, 3\}, \\
+    \mathbf{Y}_{\text{ET}} &= \{3\}.
+\end{align}
+
+\subsection{Research Ethics and Data Governance}
+The BraTS 2024 GLI dataset consists entirely of retrospectively acquired, publicly released, fully de-identified neuroimaging volumes released by the BraTS 2024 organizers for open academic research~\citep{brats2024,deverdier2024brats}. The challenge data are distributed in de-identified, skull-stripped form; the original consent and IRB documentation are maintained by the dataset providers, and we complied with the data-use terms of the distribution platform. No new human subjects were recruited, and no private clinical records were accessed for this thesis. All derived model weights, statistical metrics, and visualizations remain strictly within research evaluation scope and are not cleared for autonomous clinical diagnosis.
+
+\subsection{Zero-Leakage Patient-Grouped Stratified Partitioning}
+Post-treatment BraTS cohorts contain \emph{longitudinal follow-up scans} from the same patient encoded via numeric suffixes (e.g., \texttt{BraTS-GLI-00001-000} and \texttt{BraTS-GLI-00001-001}). Naive volume-level random splitting places earlier and later scans of identical patient anatomy across training and test sets, inflating generalization metrics via memorization.
+
+To guarantee \textbf{0\% longitudinal patient leakage}, our preprocessing pipeline extracts the canonical base patient identifier via regular expression \texttt{r"\textasciicircum(.*)-\textbackslash d+\$"} and groups all longitudinal examinations atomically prior to partitioning. Across the $1{,}621$ valid processed BraTS 2024 GLI volumes, grouped stratification jointly balances \emph{whole-tumor volume quartiles} and \emph{enhancing-tumor presence}~\citep{pedregosa2011scikit}, yielding three strictly disjoint cohorts:
+\begin{itemize}
+    \item \textbf{Training split ($\mathcal{P}_{\text{train}}$)}: $1{,}144$ volumes ($70.6\%$), used without labels for 200-epoch VisReg JEPA pre-training and with labels for supervised fine-tuning and baseline training.
+    \item \textbf{Validation split ($\mathcal{P}_{\text{val}}$)}: $235$ volumes ($14.5\%$), used strictly for validation-monitored early stopping and \texttt{\_best.pt} checkpoint selection.
+    \item \textbf{Held-out Test split ($\mathcal{P}_{\text{test}}$)}: $242$ volumes ($14.9\%$), untouched throughout pre-training, architecture selection, and hyperparameter tuning, used exclusively for final reporting, OOD stress testing, and statistical significance evaluation.
+\end{itemize}
+Unit tests verify $\mathcal{P}_{\text{train}} \cap \mathcal{P}_{\text{val}} = \emptyset$, $\mathcal{P}_{\text{train}} \cap \mathcal{P}_{\text{test}} = \emptyset$, and $\mathcal{P}_{\text{val}} \cap \mathcal{P}_{\text{test}} = \emptyset$ at the base-patient level.
+
+For low-data label-efficiency experiments, we construct \textbf{strictly nested, composite-stratified subsets} from $\mathcal{P}_{\text{train}}$:
+\begin{equation}
+    \mathcal{S}_{1\%} \subset \mathcal{S}_{5\%} \subset \mathcal{S}_{10\%} \subset \mathcal{S}_{25\%} \subset \mathcal{S}_{50\%} \subset \mathcal{S}_{100\%},
+    \label{eq:meth_nested_subsets}
+\end{equation}
+corresponding to $12$, $58$, $115$, $286$, $572$, and $1{,}144$ labeled patient volumes, respectively. Each subset preserves the joint distribution of $(\text{volume\_quartile} \times \text{has\_enhancing\_tumor})$, ensuring that even at $1\%$ labels ($12$ scans), every model receives an identical, clinically representative mixture of small, medium, large, enhancing, and non-enhancing lesions.
+
+\section{Volumetric Preprocessing and Zero-Imputed Modality Dropout}
+\label{sec:meth_preprocessing}
+
+\subsection{Bounding-Box Cropping, Canonical Resampling, and Z-Score Standardization}
+In raw $240 \times 240 \times 155$ BraTS volumes, peripheral background air accounts for roughly $75\%$ of all voxels. For each patient volume, we compute the tightest axis-aligned 3D bounding box enclosing all non-zero intracranial voxels across the four sequences and resample the cropped volume onto a canonical isotropic grid of $H \times W \times D = 128 \times 128 \times 128$ voxels using trilinear interpolation for MRI intensities and nearest-neighbor interpolation for integer segmentation masks. This produces standardized four-channel tensors $\mathbf{X} \in \mathbb{R}^{B \times 4 \times 128 \times 128 \times 128}$.
+
+Because MRI intensities are measured in arbitrary scanner-dependent units rather than calibrated Hounsfield units, each sequence channel $c \in \{\text{T1}, \text{T1c}, \text{T2}, \text{FLAIR}\}$ of every patient volume $p$ is independently Z-score standardized strictly across its non-zero intracranial parenchyma $\Omega_{\text{fg}} = \{u \in \{1,\dots,128\}^3 \mid \mathbf{X}_c(u) > 0\}$~\citep{menze2014multimodal,isensee2021nnunet}:
+\begin{equation}
+    \hat{\mathbf{X}}_c(v) =
+    \begin{cases}
+        \dfrac{\mathbf{X}_c(v) - \mu_{c,p}}{\sigma_{c,p} + \epsilon}, & v \in \Omega_{\text{fg}}, \\[10pt]
+        0, & v \notin \Omega_{\text{fg}},
+    \end{cases}
+    \label{eq:meth_zscore}
+\end{equation}
+where $\mu_{c,p}$ and $\sigma_{c,p}$ denote the empirical mean and standard deviation over $\Omega_{\text{fg}}$, and $\epsilon = 10^{-8}$. Crucially, we also persist the binary intracranial brain mask $\mathbf{M}_{\text{brain}} \in \{0,1\}^{128^3}$ alongside every volume so that both self-supervised masking and spectral rank computation can distinguish biological parenchyma from background air.
+
+\subsection{Data Augmentation and Zero-Imputed Random Modality Dropout (RMD)}
+During downstream supervised training across all eight arms, volumes undergo symmetric on-the-fly 3D spatial and intensity augmentations: random 3D axis reflections ($p = 0.5$ per axis), subtle random intensity scaling and shifting, and \textbf{Random Modality Dropout (RMD)}~\citep{havaei2016hemis}. Under RMD, each of the four MRI sequences is independently zeroed with probability $p_{\text{drop}} = 0.25$, subject to a deterministic safety guard ensuring at least one channel always survives.
+
+An important methodological consideration concerns \emph{channel rescaling parity} under RMD. Standard inverted dropout multiplies surviving channels by $C / C_{\text{keep}}$ (e.g., $4\times$ when only FLAIR survives). While convolutional networks with \texttt{InstanceNorm3d} are mathematically invariant to per-channel scalar multipliers ($\text{IN}(\alpha X) = \text{IN}(X)$), Vision Transformers linearly sum all four input channels in \texttt{PatchEmbed3D} before adding fixed-amplitude 3D sinusoidal positional embeddings ($\mathbf{z}_0 = \mathbf{W}_{\text{patch}} \mathbf{X} + \mathbf{E}_{\text{pos}}^{3\text{D}}$). If training applies $4\times$ inverted rescaling while test-time missing-modality triage supplies unscaled zero-imputed inputs ($[0,0,0,\text{FLAIR}]$), ViT patch projections experience a $4\times$ signal attenuation relative to $\mathbf{E}_{\text{pos}}^{3\text{D}}$, inducing catastrophic triage collapse. Consequently, we enforce exact \textbf{zero-imputed modality dropout parity} (\texttt{rescale=False}) during both training and OOD evaluation across all architectures.
+
+\section{3D VisReg JEPA Pre-Training Architecture and Objective}
+\label{sec:meth_visreg}
+
+We synthesize the spatial masked target prediction paradigm of I-JEPA~\citep{assran2023ijepa} with the decoupled optimal-transport statistical regularization of VISReg~\citep{wu2026visreg} in full 3D volumetric space. Figure~\ref{fig:meth_jepa_arch} depicts the internal tensor dimensions and information flow of \texttt{SingleEncoderJEPA3D}.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.96\textwidth]{arch_jepa_pretrain_3d.pdf}
+\caption{\textbf{3D VisReg JEPA Single-Encoder Pre-Training Architecture.} A single online 3D Vision Transformer ($8^3$ voxel patches, $4{,}096$ tokens, $L=8$, $D=384$) encodes visible BFS context tokens with gradients while generating stop-gradient, dropout-disabled targets over the full volume. A narrow 4-block predictor ($D_{\text{pred}}=192$) forecasts masked anisotropic target cuboids in latent space, while an auxiliary 2-layer Projector MLP ($384 \to 1024 \to 128$) applies decoupled Center, Scale, and 1D Sliced-Wasserstein Shape regularization strictly to tissue-containing tokens.}
+\label{fig:meth_jepa_arch}
+\end{figure}
+
+\subsection{3D Vision Transformer Encoder and Sinusoidal Positional Encoding}
+Given a normalized volumetric input $\mathbf{X} \in \mathbb{R}^{B \times 4 \times 128 \times 128 \times 128}$, a non-overlapping 3D convolutional patch embedding layer (\texttt{PatchEmbed3D}, kernel size $8 \times 8 \times 8$, stride $8$) partitions the volume into a regular spatial grid of $16 \times 16 \times 16 = 4{,}096$ patch tokens, each projected to embedding dimension $D = 384$ (corresponding to $4 \times 8^3 = 2{,}048$ raw voxel intensities per token).
+
+To preserve exact 3D Euclidean geometry without overfitting to fixed dataset coordinates, we construct separable, non-learnable 3D sinusoidal positional embeddings by partitioning $D = 384$ evenly into three $128$-dimensional axial subspaces along $(z, y, x)$:
+\begin{equation}
+    \mathbf{E}_{\text{pos}}^{3\text{D}}(z, y, x) = \left[\, \mathbf{e}_{\text{sin/cos}}^{(128)}(z) \;\Vert\; \mathbf{e}_{\text{sin/cos}}^{(128)}(y) \;\Vert\; \mathbf{e}_{\text{sin/cos}}^{(128)}(x) \,\right] \in \mathbb{R}^{384},
+    \label{eq:meth_3d_pos}
+\end{equation}
+where for coordinate $p \in \{0, \dots, 15\}$ and frequency index $k \in \{0, \dots, 63\}$, $e_{2k}(p) = \sin(p / 10000^{2k/128})$ and $e_{2k+1}(p) = \cos(p / 10000^{2k/128})$. The encoder backbone $E_\theta$ comprises $L = 8$ Pre-LayerNorm Transformer blocks~\citep{vaswani2017attention,dosovitskiy2021vit} with $h = 6$ attention heads ($d_k = 64$), GELU feed-forward expansion ratio $4.0$ ($D_{\text{ff}} = 1{,}536$), and a final LayerNorm.
+
+\subsection{Anisotropic 3D Masking, BFS Context Clustering, and the SWD Air-Spike Diagnosis}
+\label{sec:meth_masking}
+
+Directly porting 2D natural-image masking and Sliced-Wasserstein sketching to skull-stripped 3D brain MRI fails due to two biophysical properties unique to neuroimaging:
+
+\paragraph{1. The SWD Background Air-Spike Pathology}
+Even after tight brain bounding-box cropping, intracranial brain tissue occupies only $27\%\text{--}40\%$ of the $128^3$ cube; roughly $56\text{--}60\%$ of all tokens correspond to constant-zero background air. Under uniform random masking, more than half of all target blocks predict trivial air patches (empirical prediction loss $\approx 0.0201$ vs.\ $0.1309$ for tissue). Far more critically, feeding identical zero-air tokens into VISReg's 1D Sliced-Wasserstein distance creates a sharp \textbf{Dirac delta spike} adjacent to the continuous biological tissue cloud. In a controlled synthetic diagnostic test, adding constant air tokens to a tissue token distribution inflated $\mathcal{L}_{\text{scale}}$ by $23\times$ ($0.0011 \to 0.0253$) and $\mathcal{L}_{\text{shape}}$ by $19\times$ ($0.0043 \to 0.0811$), diverting regularization gradients toward stretching constant air tokens rather than organizing neural parenchyma.
+
+\paragraph{2. Brain-Aware Anisotropic Target Aspect-Ratio Jitter}
+Gliomas infiltrate anisotropically along white-matter tracts and sulcal planes rather than as uniform spheres. Rather than sampling fixed isotropic cubes, we sample $K = 6$ multi-aspect target cuboids across the $16^3$ token grid:
+\begin{equation}
+    \mathcal{S}_{16\text{-grid}} = \big[(6,6,6),\, (4,6,6),\, (6,4,6),\, (6,6,4),\, (4,4,4),\, (4,4,4)\big],
+    \label{eq:meth_target_slots}
+\end{equation}
+spanning $216 + 144 + 144 + 144 + 64 + 64 = \mathbf{776}$ target tokens ($18.95\%$ of the $4{,}096$-token grid). This comprises one macro cubic block ($48\,\text{mm}$ scale), three orthogonal planar slabs capturing axial, coronal, and sagittal white-matter continuity, and two regional meso cuboids ($32\,\text{mm}$ scale). Every candidate target cuboid is evaluated against the downsampled token-level brain mask and accepted only if its intracranial tissue count satisfies the proportional threshold:
+\begin{equation}
+    n_{\text{tissue}}(c_z, c_y, c_x) \ge \max\!\big(2, \lfloor 0.25 \cdot c_z c_y c_x \rfloor\big),
+    \label{eq:meth_tissue_thresh}
+\end{equation}
+which eliminates empty background air targets without inducing rejection-sampling deadlocks on smaller cuboids.
+
+\paragraph{3. 26-Connected 3D BFS Context Clustering}
+From the complement of the target masks, visible context indices $\mathcal{I}_{\text{ctx}}$ are grown via a 3D 26-connected Breadth-First Search (BFS) seeded at a random intracranial tissue anchor until exactly $N_{\text{ctx}} = 1{,}536$ tokens ($37.5\%$ of the $4{,}096$-token grid) are collected. Passing only $\mathcal{I}_{\text{ctx}}$ through the online Transformer encoder yields an \textbf{85.9\% reduction in self-attention FLOPs} ($1{,}536^2 / 4{,}096^2 = 0.1406$) compared to dense full-volume attention while preserving spatially contiguous 3D anatomical neighborhoods.
+
+\subsection{Single-Encoder Target Generation and Narrow Transformer Predictor}
+To eliminate the memory overhead and momentum heuristics of an EMA teacher, our single encoder $E_\theta$ plays both roles cleanly within each training step:
+\begin{enumerate}
+    \item \textbf{Target Branch (No-Grad, Deterministic)}: The full volume $\mathbf{X}$ passes through $E_\theta$ under \texttt{torch.no\_grad()} with stochastic dropout temporarily disabled (\texttt{dropout\_disabled}), generating clean full-context reference tokens $\mathbf{Y}_{\text{full}} \in \mathbb{R}^{B \times 4096 \times 384}$, from which the $K=6$ target cuboids $\mathbf{Y}_{\text{tgt}}^{(k)}$ are gathered and detached.
+    \item \textbf{Context Branch (Active Autograd)}: Only the visible context indices $\mathcal{I}_{\text{ctx}}$ pass through $E_\theta$ with active gradients, producing $\mathbf{Z}_{\text{ctx}} \in \mathbb{R}^{B \times 1536 \times 384}$.
+\end{enumerate}
+
+A narrow 4-block Transformer predictor $P_\phi$ ($D_{\text{pred}} = 192$, $h = 6$, MLP ratio $4$) projects $\mathbf{Z}_{\text{ctx}}$ into $D_{\text{pred}}$, appends learnable mask tokens $\mathbf{e}_{\text{mask}}$ enriched with target 3D positional embeddings $\mathbf{P}_{\text{tgt}}^{(k)}$, and forecasts the latent representation of each target cuboid:
+\begin{equation}
+    \hat{\mathbf{Y}}_{\text{tgt}}^{(k)} = \mathbf{W}_{\text{out}} \, \mathrm{LN}\!\left( P_\phi\!\left(\left[\, (\mathbf{W}_{\text{in}}\mathbf{Z}_{\text{ctx}} + \mathbf{P}_{\text{ctx}}) \;\Vert\; (\mathbf{e}_{\text{mask}} + \mathbf{P}_{\text{tgt}}^{(k)}) \,\right]\right)_{N_{\text{ctx}}:} \right).
+    \label{eq:meth_predictor}
+\end{equation}
+The prediction objective applies Smooth $L_1$ (Huber) loss against LayerNorm-standardized targets to stabilize gradients against outlier anatomical intensities:
+\begin{equation}
+    \mathcal{L}_{\text{pred}}(\theta, \phi) = \frac{1}{K} \sum_{k=1}^{K} \operatorname{Smooth}_{L_1}\!\left(\hat{\mathbf{Y}}_{\text{tgt}}^{(k)},\; \mathrm{LN}\!\left(\mathrm{sg}\big(\mathbf{Y}_{\text{tgt}}^{(k)}\big)\right)\right).
+    \label{eq:meth_lpred}
+\end{equation}
+
+\subsection{Auxiliary Projector and Decoupled Center--Scale--Shape VISReg Loss}
+To prevent isotropic Gaussian regularization from suppressing the natural anisotropic, long-tailed anatomical covariance of brain parenchyma in the primary encoder space $\mathbb{R}^{384}$, tissue-filtered context tokens are passed through an auxiliary 2-layer Projector MLP $g_\psi: \mathbb{R}^{384} \to \mathbb{R}^{1024} \to \mathbb{R}^{128}$ (\texttt{Linear--LayerNorm--GELU--Linear}) that is discarded after pre-training. Let $\mathbf{Z} \in \mathbb{R}^{T \times d_p}$ ($d_p = 128$) denote the flattened batch of strictly intracranial tissue-containing projected tokens (excluding air tokens via \texttt{filter\_tissue\_tokens}). VISReg~\citep{wu2026visreg} evaluates three decoupled statistical penalties:
+
+\begin{enumerate}
+    \item \textbf{Center Regularization ($\mathcal{L}_{\text{center}}$)}: Anchors the empirical batch mean $\boldsymbol{\mu}_z = \frac{1}{T}\sum_{i=1}^{T} \mathbf{z}_i$ to the origin:
+    \begin{equation}
+        \mathcal{L}_{\text{center}}(\mathbf{Z}) = \frac{1}{d_p} \|\boldsymbol{\mu}_z\|_2^2.
+        \label{eq:meth_lcenter}
+    \end{equation}
+    \item \textbf{Coordinate Scale Regularization ($\mathcal{L}_{\text{scale}}$)}: Anchors every coordinate standard deviation $\sigma_d = \sqrt{\frac{1}{T}\sum_{i=1}^{T}(z_{i,d} - \mu_{z,d})^2 + \epsilon}$ ($\epsilon = 10^{-6}$) to unit scale via a two-sided squared penalty:
+    \begin{equation}
+        \mathcal{L}_{\text{scale}}(\mathbf{Z}) = \frac{1}{d_p} \sum_{d=1}^{d_p} (1.0 - \sigma_d)^2.
+        \label{eq:meth_lscale}
+    \end{equation}
+    Unlike the Epps--Pulley characteristic function test in SIGReg (whose gradient vanishes as $\sigma_d \to 0$), $\partial \mathcal{L}_{\text{scale}} / \partial \sigma_d = -2(1-\sigma_d)/d_p \to -2/d_p \neq 0$, guaranteeing a strictly non-vanishing anti-collapse restoring force.
+    \item \textbf{Decoupled 1D Sliced-Wasserstein Shape Regularization ($\mathcal{L}_{\text{shape}}$)}: Tokens are standardized using \emph{detached} empirical moments so shape gradients neither duplicate $\mathcal{L}_{\text{center}}$ nor fight $\mathcal{L}_{\text{scale}}$:
+    \begin{equation}
+        \tilde{z}_{i,d} = \frac{z_{i,d} - \mathrm{sg}(\mu_{z,d})}{\mathrm{sg}(\sigma_d) + \epsilon}.
+        \label{eq:meth_std_sg}
+    \end{equation}
+    We sample $M = 1{,}024$ isotropic unit directions $\mathbf{u}_m \sim \mathcal{N}(\mathbf{0}, \mathbf{I}_{d_p}) / \|\mathbf{u}_m\|_2$ in \texttt{float32}, project standardized tokens $y_{i,m} = \tilde{\mathbf{z}}_i^\top \mathbf{u}_m$, sort each 1D slice into order statistics $y_{(1),m} \le \dots \le y_{(T),m}$, and evaluate the closed-form squared 1D 2-Wasserstein distance against analytical $\mathcal{N}(0,1)$ quantiles:
+    \begin{equation}
+        \mathcal{L}_{\text{shape}}(\mathbf{Z}) = \frac{1}{M} \sum_{m=1}^{M} \frac{1}{T} \sum_{i=1}^{T} \left( y_{(i),m} - \sqrt{2}\,\operatorname{erf}^{-1}\!\left(2\frac{i - 0.5}{T} - 1\right) \right)^2.
+        \label{eq:meth_lshape}
+    \end{equation}
+    All projections, sorting, and $\operatorname{erf}^{-1}$ quantile evaluations execute strictly in \texttt{float32} to prevent \texttt{float16} tail overflow under Automatic Mixed Precision (AMP).
+\end{enumerate}
+
+The total 3D VisReg JEPA pre-training loss combines masked prediction with the annealed regularization suite:
+\begin{equation}
+    \mathcal{L}_{\text{VisReg}}(t) = \mathcal{L}_{\text{pred}} + \lambda_{\text{reg}}(t)\Big(\lambda_{\text{center}}\mathcal{L}_{\text{center}} + \lambda_{\text{scale}}\mathcal{L}_{\text{scale}} + \lambda_{\text{shape}}\mathcal{L}_{\text{shape}}\Big),
+    \label{eq:meth_ltotal}
+\end{equation}
+with $\lambda_{\text{center}} = 1.0$, $\lambda_{\text{scale}} = 1.0$, and $\lambda_{\text{shape}} = 4.0$ following~\citet{wu2026visreg}.
+
+\subsection{Dual Cosine Schedules and Pre-Training Algorithm}
+Training a single-encoder JEPA over 200 epochs benefits from two synchronized schedules:
+\begin{itemize}
+    \item \textbf{Learning Rate Schedule}: Linear warmup over $T_{\text{lr\_warm}} = 10$ epochs up to $\eta_{\text{base}} = 5 \times 10^{-4}$, followed by cosine annealing decay~\citep{loshchilov2017sgdr} to $\eta_{\text{min}} = 1 \times 10^{-5}$ across epochs $11\text{--}200$ under AdamW~\citep{loshchilov2019adamw} ($\text{weight\_decay} = 0.05$).
+    \item \textbf{Regularizer Annealing Schedule}: Holds $\lambda_{\text{reg}}(t) = 1.0$ throughout an initial $T_{\text{reg\_warm}} = 30$ epoch stabilization phase to prevent early attention collapse, then smoothly cosine-anneals down to $\lambda_{\text{min}} = 0.10$ across epochs $31\text{--}200$:
+    \begin{equation}
+        \lambda_{\text{reg}}(t) =
+        \begin{cases}
+            1.0, & t \le 30, \\[6pt]
+            0.10 + 0.45\left(1 + \cos\!\left(\dfrac{t - 30}{170}\pi\right)\right), & 30 < t \le 200,
+        \end{cases}
+        \label{eq:meth_reg_sched}
+    \end{equation}
+    allowing $\mathcal{L}_{\text{pred}}$ to organize fine semantic anatomical clusters once full-rank geometry is established.
+\end{itemize}
+
+Algorithm~\ref{alg:visreg_jepa_3d} summarizes one complete optimization step of 3D VisReg JEPA.
+
+\begin{algorithm}[ht]
+\caption{Single-Encoder 3D VisReg JEPA Pre-Training Step}
+\label{alg:visreg_jepa_3d}
+\begin{algorithmic}[1]
+\Require Mini-batch $\mathbf{X} \in \mathbb{R}^{B \times 4 \times 128^3}$, brain masks $\mathbf{M}_{\text{brain}}$, encoder $E_\theta$, predictor $P_\phi$, projector $g_\psi$, epoch $t$, projection count $M = 1{,}024$.
+\State Sample $K=6$ anisotropic tissue-filtered target cuboids $\{\mathcal{I}_{\text{tgt}}^{(k)}\}_{k=1}^{6}$ ($776$ tokens) via Eqs.~\eqref{eq:meth_target_slots}--\eqref{eq:meth_tissue_thresh}.
+\State Grow spatially contiguous 26-connected BFS context cluster $\mathcal{I}_{\text{ctx}}$ ($1{,}536$ tokens) outside targets.
+\State Compute deterministic full-volume target embeddings under \texttt{no\_grad} and \texttt{dropout\_disabled}:
+       $\mathbf{Y}_{\text{full}} \leftarrow E_\theta(\mathbf{X})$; gather $\mathbf{Y}_{\text{tgt}}^{(k)} \leftarrow \mathrm{sg}(\mathbf{Y}_{\text{full}}[\mathcal{I}_{\text{tgt}}^{(k)}])$.
+\State Encode visible context patches with active gradients: $\mathbf{Z}_{\text{ctx}} \leftarrow E_\theta(\mathbf{X}, \mathcal{I}_{\text{ctx}})$.
+\State Predict target latents via narrow Transformer predictor: $\hat{\mathbf{Y}}_{\text{tgt}}^{(k)} \leftarrow P_\phi(\mathbf{Z}_{\text{ctx}}, \mathcal{I}_{\text{ctx}}, \mathcal{I}_{\text{tgt}}^{(k)})$.
+\State Compute Smooth-$L_1$ prediction loss $\mathcal{L}_{\text{pred}}$ against $\mathrm{LN}(\mathbf{Y}_{\text{tgt}}^{(k)})$ (Eq.~\eqref{eq:meth_lpred}).
+\State Project context tokens $\mathbf{U} \leftarrow g_\psi(\mathbf{Z}_{\text{ctx}}) \in \mathbb{R}^{B \times 1536 \times 128}$; filter air rows via $\mathbf{M}_{\text{brain}}$ to obtain tissue tokens $\mathbf{Z} \in \mathbb{R}^{T \times 128}$.
+\State Compute $\mathcal{L}_{\text{center}}(\mathbf{Z})$ (Eq.~\eqref{eq:meth_lcenter}) and $\mathcal{L}_{\text{scale}}(\mathbf{Z})$ (Eq.~\eqref{eq:meth_lscale}).
+\State Standardize with detached moments $\tilde{\mathbf{Z}} \leftarrow (\mathbf{Z} - \mathrm{sg}(\boldsymbol{\mu}_z)) / (\mathrm{sg}(\boldsymbol{\sigma}_z) + \epsilon)$ in \texttt{float32}.
+\State Sample $M$ unit rays $\mathbf{u}_m \in \mathbb{S}^{127}$, sort projections $\tilde{\mathbf{Z}}\mathbf{u}_m$, and compute 1D SWD $\mathcal{L}_{\text{shape}}(\mathbf{Z})$ (Eq.~\eqref{eq:meth_lshape}).
+\State Evaluate $\lambda_{\text{reg}}(t)$ (Eq.~\eqref{eq:meth_reg_sched}) and total loss $\mathcal{L}_{\text{VisReg}}(t)$ (Eq.~\eqref{eq:meth_ltotal}).
+\State Backpropagate $\nabla_{\theta,\phi,\psi} \mathcal{L}_{\text{VisReg}}(t)$ and update via AdamW with cosine LR $\eta(t)$.
+\end{algorithmic}
+\end{algorithm}
+
+\section{Downstream Segmentation Decoders and Supervised Baselines}
+\label{sec:meth_architectures}
+
+After pre-training, the predictor $P_\phi$ and projector $g_\psi$ are discarded, and the 3D ViT encoder $E_\theta$ extracts multi-depth token representations from four uniformly spaced blocks $\mathcal{Z}_{\text{multi}} = \{\mathbf{Z}^{(L_2)}, \mathbf{Z}^{(L_4)}, \mathbf{Z}^{(L_6)}, \mathbf{Z}^{(L_8)}\}$, each reshaped into a $16 \times 16 \times 16 \times 384$ volumetric feature grid. We pair this encoder with two structurally distinct volumetric decoders and benchmark them against two gold-standard 3D CNNs. Table~\ref{tab:meth_model_summary} summarizes the parameter envelope and architectural properties of all eight experimental arms.
+
+\begin{table}[ht]
+\centering
+\caption{\textbf{Architectural Taxonomy and Parameter Budget of the Eight Controlled Experimental Arms.} All architectures operate within a matched $19\text{--}30\text{ M}$ parameter envelope and employ symmetric 4-stage multi-scale deep supervision ($128^3, 64^3, 32^3, 16^3$).}
+\label{tab:meth_model_summary}
+\vspace{0.4em}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llllccc@{}}
+\toprule
+\textbf{Experimental Arm} & \textbf{Backbone} & \textbf{Decoder Paradigm} & \textbf{Init / Regime} & \textbf{Raw Skips} & \textbf{Params (M)} & \textbf{Role in Attribution} \\
+\midrule
+3D nnU-Net & MONAI DynUNet & 5-stage Conv + Skips & Scratch (Full) & Yes ($128^3\text{--}16^3$) & $22.75$ & Supervised CNN ceiling \\
+3D Residual UNet & 5-stage ResUNet & Conv + Concat Skips & Scratch (Full) & Yes ($128^3\text{--}16^3$) & $19.23$ & Fast CNN reference \\
+\midrule
+VisReg UNETR & 3D ViT ($L=8$) & UNETR Hybrid & 200-ep JEPA (FT) & Yes ($128^3, 64^3$) & $29.52$ & Primary hybrid JEPA \\
+VisReg FPN & 3D ViT ($L=8$) & Multi-Scale 3D FPN & 200-ep JEPA (FT) & No (Pure Latent) & $24.81$ & Pure-latent JEPA \\
+\midrule
+Scratch UNETR & 3D ViT ($L=8$) & UNETR Hybrid & Random (FT) & Yes ($128^3, 64^3$) & $29.52$ & Matched hybrid control \\
+Scratch FPN & 3D ViT ($L=8$) & Multi-Scale 3D FPN & Random (FT) & No (Pure Latent) & $24.81$ & Matched FPN control \\
+\midrule
+Frozen UNETR & 3D ViT ($L=8$) & UNETR Hybrid & 200-ep (Frozen) & Yes ($128^3, 64^3$) & $29.52$ & Hybrid frozen probe \\
+Frozen FPN & 3D ViT ($L=8$) & Multi-Scale 3D FPN & 200-ep (Frozen) & No (Pure Latent) & $24.81$ & Pure-latent frozen probe \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\subsection{Pure Latent Multi-Scale 3D FPN Decoder}
+As illustrated in Figure~\ref{fig:meth_fpn_decoder}, the Multi-Scale 3D FPN decoder ($24.81\text{ M}$ total parameters) decodes exclusively from the four reshaped ViT feature volumes $\{\mathbf{Z}^{(L_2)}, \mathbf{Z}^{(L_4)}, \mathbf{Z}^{(L_6)}, \mathbf{Z}^{(L_8)}\}$. Progressive 3D transposed convolutions and lateral GroupNorm~\citep{wu2018group} fusion blocks upsample the $16^3$ token grid across channel widths $(192, 96, 48, 24)$ through spatial resolutions $16^3 \to 32^3 \to 64^3 \to 128^3$. Because no pathway accesses the raw input MRI tensor, this architecture isolates the intrinsic voxel-level decodability of the Transformer's latent manifold.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.92\textwidth]{arch_fpn_decoder_3d.pdf}
+\caption{\textbf{Pure Latent Multi-Scale 3D FPN Decoder Architecture ($24.81\text{ M}$ parameters).} Intermediate ViT feature blocks ($L_2, L_4, L_6, L_8$) are reshaped to $16^3$ grids and progressively upsampled via 3D transposed convolutions and GroupNorm lateral fusion without any raw-image skip connections.}
+\label{fig:meth_fpn_decoder}
+\end{figure}
+
+\subsection{Hybrid Convolutional--Transformer 3D UNETR Decoder}
+As depicted in Figure~\ref{fig:meth_unetr_decoder}, the 3D UNETR Hybrid decoder ($29.52\text{ M}$ total parameters), adapted from~\citet{hatamizadeh2022unetr}, preserves the exact same 3D ViT backbone while introducing two lightweight convolutional residual stems (\texttt{stem\_128} and \texttt{stem\_64}) operating directly on the $4 \times 128^3$ raw input MRI at full ($128^3$) and half ($64^3$) spatial resolution. Multi-depth ViT token grids are deconvolved and concatenated with these high-resolution local edge features prior to final $128^3$ five-class projection. Comparing UNETR against FPN directly tests whether restoring sub-patch convolutional skip connections bridges the $8^3$ patch granularity barrier.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.94\textwidth]{arch_unetr_decoder_3d.pdf}
+\caption{\textbf{3D UNETR Hybrid Decoder Architecture ($29.52\text{ M}$ parameters).} Global 3D ViT features from layers $L_2, L_4, L_6, L_8$ are fused with trainable high-resolution convolutional residual stems operating directly on the raw $128^3$ and $64^3$ MRI volumes.}
+\label{fig:meth_unetr_decoder}
+\end{figure}
+
+\subsection{Supervised 3D Convolutional Baselines (3D nnU-Net and 3D Residual UNet)}
+To anchor our Transformer arms against competitive volumetric CNNs, we implement two established architectures via a unified model builder (\texttt{src/brats\_jepa\_3d/models/builder.py}):
+\begin{itemize}
+    \item \textbf{3D nnU-Net (MONAI \texttt{DynUNet}, $22.75\text{ M}$ parameters, Figure~\ref{fig:meth_nnunet})}: A 5-stage residual convolutional encoder--decoder with channel widths $(32, 64, 128, 256, 512)$ (strides $[1,2,2,2,2]$), $3^3$ convolutions, Instance Normalization, LeakyReLU ($0.01$), horizontal skip concatenations, and four native multi-scale deep supervision heads.
+    \item \textbf{3D Residual UNet ($19.23\text{ M}$ parameters, Figure~\ref{fig:meth_resunet})}: A streamlined 5-stage symmetric residual 3D U-Net with Instance Normalization, LeakyReLU ($0.01$), concatenation skips, and three attached auxiliary $1 \times 1 \times 1$ deep supervision heads (\texttt{ds1}, \texttt{ds2}, \texttt{ds3}) providing a fast low-latency baseline.
+\end{itemize}
+
+\begin{figure}[ht]
+\centering
+\begin{subfigure}[b]{0.95\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{arch_nnunet_3d.pdf}
+    \caption{Deeply Supervised 3D nnU-Net (MONAI \texttt{DynUNet}, $22.75\text{ M}$ parameters).}
+    \label{fig:meth_nnunet}
+\end{subfigure}
+\vspace{0.8em}
+\begin{subfigure}[b]{0.95\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{arch_unet_3d.pdf}
+    \caption{5-Stage 3D Residual UNet with Deep Supervision ($19.23\text{ M}$ parameters).}
+    \label{fig:meth_resunet}
+\end{subfigure}
+\caption{\textbf{Supervised 3D Convolutional Baseline Topologies.} Both CNN baselines preserve full-resolution $128^3$ and $64^3$ convolutional skip hierarchies and share identical 4-stage multi-scale deep supervision loss weighting with the Vision Transformer decoders.}
+\label{fig:meth_cnn_baselines}
+\end{figure}
+
+\subsection{Symmetric Multi-Scale Deep Supervision Parity}
+All eight experimental arms attach auxiliary $1 \times 1 \times 1$ segmentation heads at four spatial resolutions $s \in \{0, 1, 2, 3\}$ corresponding to $128^3, 64^3, 32^3$, and $16^3$. Ground-truth label volumes are downsampled via nearest-neighbor interpolation to each scale, and losses are aggregated with exponentially decaying normalized weights $w_s = 2^{-s} / \sum_{j=0}^{3} 2^{-j} = [0.533, 0.267, 0.133, 0.067]$:
+\begin{equation}
+    \mathcal{L}_{\text{DS}} = \sum_{s=0}^{3} w_s \, \mathcal{L}_{\text{seg}}\!\left(\hat{\mathbf{Y}}^{(s)}, \mathbf{Y}^{(s)}\right).
+    \label{eq:meth_deep_sup}
+\end{equation}
+Explicit CLI configuration flags enforce identical deep supervision across every architecture, preventing asymmetric gradient-flow confounders.
+
+\section{Training Protocols, Physical OOD Models, and Statistical Evaluation}
+\label{sec:meth_protocols}
+
+\subsection{Downstream Segmentation Objective}
+At each supervision scale, networks emit 5-class voxel logits $\hat{\mathbf{Y}} \in \mathbb{R}^{B \times 5 \times H_s \times W_s \times D_s}$ optimized under the combined multi-class Soft Dice and Cross-Entropy objective standard in BraTS~\citep{isensee2021nnunet}:
+\begin{equation}
+    \mathcal{L}_{\text{seg}}(\hat{\mathbf{Y}}, \mathbf{Y}) = \mathcal{L}_{\text{Dice}}(\hat{\mathbf{Y}}, \mathbf{Y}) + \mathcal{L}_{\text{CE}}(\hat{\mathbf{Y}}, \mathbf{Y}),
+    \label{eq:meth_seg_loss}
+\end{equation}
+where Soft Dice averages over the four foreground anatomical compartments $c \in \{1, 2, 3, 4\}$ (excluding background) with squared probability denominators:
+\begin{equation}
+    \mathcal{L}_{\text{Dice}} = 1.0 - \frac{1}{4}\sum_{c=1}^{4} \frac{2 \sum_i \hat{P}_{c,i} Y_{c,i} + \epsilon}{\sum_i \hat{P}_{c,i}^2 + \sum_i Y_{c,i}^2 + \epsilon}, \qquad \hat{\mathbf{P}} = \operatorname{softmax}(\hat{\mathbf{Y}}),
+    \label{eq:meth_soft_dice}
+\end{equation}
+and multi-class Cross-Entropy operates across all five classes $\{0,1,2,3,4\}$ to suppress false-positive predictions in healthy parenchyma.
+
+\subsection{Full-Data and Converged Low-Data Optimization Protocols}
+All downstream training runs share a unified trainer (\path{src/brats_jepa_3d/training/supervised_trainer.py}), deterministic seed ($42$), AdamW optimizer ($\eta = 3 \times 10^{-4}$, weight decay $10^{-4}$), AMP FP16 mixed precision, batch size $B = 4$, and zero-imputed RMD ($p_{\text{drop}} = 0.25$):
+\begin{itemize}
+    \item \textbf{Pre-Training}: 200 epochs on $1{,}144$ unlabeled volumes, $B = 32$ under AMP FP16 ($\approx 49{,}152$ context tokens/step), dual cosine schedules ($\eta: 5\times 10^{-4} \to 1\times 10^{-5}$; $\lambda_{\text{reg}}: 1.0 \to 0.10$).
+    \item \textbf{Full-Data Downstream Benchmark ($100\%$ labels)}: 60 epochs ($17{,}160$ gradient steps) across all eight arms on $1{,}144$ training volumes, with validation checkpoint selection on $235$ validation volumes and both 4-fold mirror Test-Time Augmentation (TTA, Master Table) and single-pass no-TTA evaluation (paired directly with OOD and low-data sweeps).
+    \item \textbf{Converged Low-Data Protocol ($1\%$ to $50\%$ labels)}: A critical pitfall in low-data benchmarks is fixed small-epoch schedules: at $1\%$ labels ($12$ volumes, $B=4$), each epoch performs only $3$ optimizer updates, so a 25-epoch schedule executes merely $75$ total gradient steps, causing artificial underfitting in supervised CNNs. To eliminate gradient starvation while maintaining parity with the 60-epoch cosine schedule, we enforce a \textbf{minimum step floor} of $\text{min\_steps} = 250$ (automatically computing $E_{\max} = \max(60, \lceil 250 / \text{steps\_per\_epoch} \rceil) = 84$ epochs at $1\%$ labels and $60$ epochs at $5\%\text{--}50\%$), paired with validation-monitored early stopping ($\text{min\_epochs} = 30$, $\text{patience} = 10$). Best checkpoints (\texttt{\_best.pt}) are selected strictly by validation Mean Dice on $\mathcal{P}_{\text{val}}$ ($N=235$) and evaluated single-pass (no TTA) on $\mathcal{P}_{\text{test}}$ ($N=242$).
+\end{itemize}
+
+\subsection{Biophysical Out-of-Distribution (OOD) Perturbation Models}
+Without any retraining or test-time adaptation, the 60-epoch models are stress-tested on $\mathcal{P}_{\text{test}}$ ($N=242$) across three clinically grounded domain shifts:
+\begin{enumerate}
+    \item \textbf{3D Rician Magnitude Noise ($\sigma = 0.08$)}: Models thermal quadrature RF coil noise in MRI magnitude reconstruction~\citep{gudbjartsson1995rician}. For non-negative Z-scored tissue voxels ($\mathbf{X} \ge 0$), $\tilde{\mathbf{X}} = \sqrt{(\mathbf{X} + \mathbf{N}_1)^2 + \mathbf{N}_2^2}$; for negative Z-scored tissue voxels, sign-preserving Gaussian noise $\mathbf{X} + \mathbf{N}_1$ avoids contrast inversion; background air receives Rayleigh noise $\sqrt{\mathbf{N}_1^2 + \mathbf{N}_2^2}$, where $\mathbf{N}_1, \mathbf{N}_2 \sim \mathcal{N}(0, \sigma^2)$.
+    \item \textbf{Synthetic $B_1$ Radiofrequency Bias Field ($s = 0.35$)}: Models smooth spatial gain inhomogeneity from RF transmit/receive coils~\citep{sled1998nonparametric} via a random per-patient 2nd-order 3D polynomial multiplier over normalized coordinates $(z, y, x) \in [-1, 1]^3$:
+    \begin{equation}
+        \tilde{\mathbf{X}} = \mathbf{X} \cdot \left(1 + s \cdot \operatorname{clamp}\!\left(\sum_{i+j+k \le 2} c_{ijk} z^i y^j x^k,\; -0.5,\; 0.5\right)\right), \qquad c_{ijk} \sim \mathcal{N}(0, 1).
+        \label{eq:meth_b1_bias}
+    \end{equation}
+    \item \textbf{Emergency Single-Sequence Missing-Modality Triage}: Simulates acute incomplete acquisitions where three sequences are unavailable and zero-imputed: \textbf{FLAIR-only} ($[0, 0, 0, \text{FLAIR}]$) and \textbf{T1c-only} ($[0, \text{T1c}, 0, 0]$).
+\end{enumerate}
+
+\subsection{Volumetric Metrics, Boundary Distance, Spectral Rank, and Hypothesis Testing}
+All evaluation metrics are computed strictly at the individual patient level across $N = 242$ held-out test scans to eliminate batch-averaging Simpson's paradox~\citep{powers2011evaluation,taha2015metrics}:
+\begin{itemize}
+    \item \textbf{Volumetric Dice and IoU}~\citep{dice1945measures}: For each clinical region $r \in \{\text{WT}, \text{TC}, \text{ET}\}$, $\text{Dice}_r = 2|\hat{\mathbf{M}}_r \cap \mathbf{M}_r| / (|\hat{\mathbf{M}}_r| + |\mathbf{M}_r|)$. We report both the standard \textbf{guarded Dice} (assigning $1.0$ when both ground truth and prediction are empty, $0.0$ when only one is empty) and the complementary \textbf{tumor-only Dice} ($\text{Dice}_{\text{tumor\_only}}$, averaged strictly over patients where $|\mathbf{M}_r| > 0$) to diagnose empty-mask inflation on post-treatment scans.
+    \item \textbf{Exact 26-Connected 95th Percentile Hausdorff Distance ($\text{HD95}$)}: Surface voxels are extracted via 26-connected 3D binary erosion ($\partial \mathbf{M} = \mathbf{M} \oplus \operatorname{erode}_{26}(\mathbf{M})$), and bidirectional nearest-neighbor Euclidean distances are queried via \texttt{scipy.spatial.cKDTree} in canonical $128^3$ grid voxels. Following~\citet{taha2015metrics}, false-negative empty predictions on tumor-present cases receive the bounding-box diagonal penalty $128\sqrt{3} \approx 221.7\text{ voxels}$. To eliminate a 13-minute CPU validation bottleneck caused by speckled early-epoch masks, HD95 is decoupled from epoch-level validation (speeding validation by $18.7\times$) and computed exactly during test evaluation.
+    \item \textbf{Tissue-Filtered Effective Spectral Rank ($S^2$)}: Following~\citet{roy2007effective}, we pool $\mathbf{M}_{\text{brain}}$ onto the $16^3$ patch grid to exclude deterministic air tokens, compute the empirical covariance eigenvalues $\{\lambda_i\}_{i=1}^{D}$ of tissue tokens on $\mathcal{P}_{\text{test}}$, form normalized spectral weights $p_i = \lambda_i / \sum_j \lambda_j$, and evaluate:
+    \begin{equation}
+        S^2 = \exp\!\left(-\sum_{i=1}^{D} p_i \ln p_i\right) \in [1, D].
+        \label{eq:meth_erank}
+    \end{equation}
+    \item \textbf{Paired Statistical Inference}: Across low-data regimes, head-to-head model comparisons on the identical $N = 242$ test cohort are evaluated via two-sided \textbf{paired Wilcoxon signed-rank tests}~\citep{wilcoxon1945individual} and \textbf{10,000-resample paired percentile bootstrap 95\% confidence intervals}~\citep{efron1994introduction} on per-patient Mean Dice differences.
+\end{itemize}

@@ -1,6 +1,6 @@
 # Scientific Rationales, Benchmark Methodology & Empirical Findings
 
-*Authoritative consolidated scientific rationale document for experimental design, architectural choices, and empirical findings in the `thesis_3d` research program.*
+*Authoritative consolidated scientific rationale document for **3D Self-Supervised Latent Representation Learning for Volumetric Brain Tumor MRI Segmentation** (`thesis_3d`).*
 
 ---
 
@@ -10,22 +10,22 @@ On the **BraTS 2024 GLI** benchmark under the official three-region protocol (**
 
 | Model Architecture | Encoder Backbone | Decoder Type | Mean Dice (WT/TC/ET) | WT Dice | TC Dice | ET Dice | 5% Low-Data Mean Dice | 1% Low-Data Mean Dice | Latency (128³) |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **3D nnU-Net** | DynUNet CNN | Deep Supervised | **70.86%** | **84.47%** | **64.35%** | **63.76%** | 47.06% | 20.69% | 1089.66 ms |
-| **3D Residual UNet** | ResUNet CNN | Residual 3D | 65.83% | 81.99% | 57.87% | 57.64% | 43.92% | 4.29% | **488.82 ms** |
-| **3D VisReg JEPA (FPN)** | 3D ViT (JEPA Pretrained) | Multi-Scale FPN | 67.05% | 82.38% | 59.63% | 59.15% | 51.67% | 25.99% | 1274.80 ms |
-| **3D VisReg UNETR** | 3D ViT (JEPA Pretrained) | UNETR Hybrid | 69.66% | 84.11% | 62.56% | 62.30% | **54.45%** *(Top Result)* | 32.69% | 1347.52 ms |
-| **3D ViT-FPN (Scratch)** | 3D ViT (From Scratch) | Multi-Scale FPN | 66.13% | 81.27% | 58.84% | 58.29% | 41.53% | 23.11% | 1181.68 ms |
-| **3D ViT-UNETR (Scratch)** | 3D ViT (From Scratch) | UNETR Hybrid | 68.19% | 82.66% | 61.10% | 60.80% | 49.79% | 32.70% | 1343.26 ms |
-| **3D VisReg UNETR (Frozen)** | 3D ViT (JEPA Pretrained & Frozen) | UNETR Hybrid | 69.34% | 83.29% | 62.38% | 62.35% | 50.75% | **34.32%** | 1446.23 ms |
-| **3D VisReg FPN (Frozen)** | 3D ViT (JEPA Pretrained & Frozen) | Multi-Scale FPN | 63.18% | 80.39% | 54.84% | 54.31% | 50.58% | 22.43% | 1629.77 ms |
+| **3D nnU-Net** | DynUNet CNN | Deep Supervised | **70.86%** | **84.47%** | **64.35%** | **63.76%** | 52.49% | 43.32% | 1089.66 ms |
+| **3D Residual UNet** | ResUNet CNN | Residual 3D | 65.83% | 81.99% | 57.87% | 57.64% | 49.64% | 29.64% | **488.82 ms** |
+| **3D VisReg JEPA (FPN)** | 3D ViT (JEPA Pretrained) | Multi-Scale FPN | 67.05% | 82.38% | 59.63% | 59.15% | 51.17% | 29.02% | 1274.80 ms |
+| **3D VisReg UNETR** | 3D ViT (JEPA Pretrained) | UNETR Hybrid | 69.66% | 84.11% | 62.56% | 62.30% | **56.00%** *(Top Result)* | **49.75%** *(Top Result)* | 1347.52 ms |
+| **3D ViT-FPN (Scratch)** | 3D ViT (From Scratch) | Multi-Scale FPN | 66.13% | 81.27% | 58.84% | 58.29% | 45.29% | 32.36%* | 1181.68 ms |
+| **3D ViT-UNETR (Scratch)** | 3D ViT (From Scratch) | UNETR Hybrid | 68.19% | 82.66% | 61.10% | 60.80% | 52.46% | 44.13% | 1343.26 ms |
+| **3D VisReg UNETR (Frozen)** | 3D ViT (JEPA Pretrained & Frozen) | UNETR Hybrid | 69.34% | 83.29% | 62.38% | 62.35% | 52.51% | 48.49% | 1446.23 ms |
+| **3D VisReg FPN (Frozen)** | 3D ViT (JEPA Pretrained & Frozen) | Multi-Scale FPN | 63.18% | 80.39% | 54.84% | 54.31% | 51.99% | 26.81% | 1629.77 ms |
 
 ### Key Scientific Takeaways ([`AGENTS.md`](../AGENTS.md)):
-1. **Full Data Regime**: Supervised 3D CNNs achieve the highest overall Dice (nnU-Net: $70.86\%$), followed closely by VisReg UNETR ($69.66\%$) and Scratch UNETR ($68.19\%$), while ResUNet achieves $65.83\%$.
-2. **Decisive Low-Data Pre-Training Advantage ($5\%$ & $10\%$ Data)**: At $5\%$ data ($58$ volumes), 3D VisReg UNETR achieves the top performance across the entire benchmark ($\mathbf{54.45\%}$ mean Dice), outperforming matched from-scratch ViT-UNETR ($49.79\%$, $\mathbf{+4.66\text{pp}}$ JEPA gain), deeply supervised 3D nnU-Net ($47.06\%$, $\mathbf{+7.39\text{pp}}$), and 3D Residual UNet ($43.92\%$, $\mathbf{+10.53\text{pp}}$). VisReg FPN similarly achieves $\mathbf{51.67\%}$ ($\mathbf{+10.14\text{pp}}$ over Scratch FPN $41.53\%$). At $10\%$ data ($115$ volumes), VisReg UNETR retains the top rank overall ($\mathbf{57.68\%}$ vs. nnU-Net $50.66\%$ and Scratch UNETR $52.60\%$).
+1. **Full Data Regime**: Supervised 3D CNNs achieve the highest overall Dice (nnU-Net: $70.86\%$ with TTA / $69.04\%$ no-TTA), followed closely by VisReg UNETR ($69.66\%$ / $68.56\%$) and Scratch UNETR ($68.19\%$ / $67.30\%$), while ResUNet achieves $65.83\%$ / $65.03\%$.
+2. **Decisive Low-Data Pre-Training Advantage ($1\%$ & $5\%$ Data) & Empirical Crossover ($10\%\text{--}25\%$)**: Under the converged 60-epoch low-data protocol with step-floor protection (`min_steps=250`, `min_epochs=30`, `patience=10`), at $5\%$ data ($58$ volumes) **3D VisReg UNETR achieves #1 across the entire benchmark ($\mathbf{56.00\%}$ mean Dice)**, significantly outperforming matched from-scratch ViT-UNETR ($52.46\%$, $\mathbf{+3.54\text{pp}}$ JEPA gain, $p=7.29 \times 10^{-13}$), deeply supervised 3D nnU-Net ($52.49\%$, $\mathbf{+3.51\text{pp}}$, $p=0.0029$), and 3D Residual UNet ($49.64\%$, $\mathbf{+6.36\text{pp}}$). VisReg FPN ($51.17\%$) and Frozen FPN ($51.99\%$) beat Scratch FPN ($45.29\%$) by $\mathbf{+5.88\text{pp}}$ and $\mathbf{+6.70\text{pp}}$. At $10\%$ data ($115$ volumes), models converge in an empirical crossover (**VisReg FPN $\mathbf{56.46\%}$**, nnU-Net $56.21\%$, Residual UNet $56.12\%$, VisReg UNETR $56.00\%$), after which 3D nnU-Net reclaims the overall ceiling at $25\%$ ($62.84\%$) and $50\%$ ($67.33\%$).
 3. **Decodability of Frozen Representations (Pure Latent vs. Hybrid Probing)**: Completely freezing the ViT backbone (`freeze_encoder=True`) demonstrates that 3D VisReg JEPA pre-training discovers spatially organized anatomical representations without backpropagation into the transformer:
    - **Pure Latent Probe (ViT-FPN: $63.18\%$ Mean Dice)**: Decodes solely from extracted transformer latents without any raw-image bypass ($80.39\%$ WT), establishing multi-scale spatial decodability of the frozen self-supervised manifold.
    - **Frozen Hybrid Probe (ViT-UNETR: $69.34\%$ Mean Dice)**: Combines frozen transformer latents with a lightweight trainable convolutional stem operating on raw inputs, reaching within $0.32\text{pp}$ of full fine-tuning ($69.66\%$) and exceeding fully trained from-scratch ViT-UNETR ($68.19\%$), highlighting architectural synergy between global latents and local edge priors.
-4. **Extreme Scarcity Bifurcation ($1\%$ Data / 12 Volumes)**: The frozen UNETR probe retains $34.32\%$ mean Dice outperforming deeply supervised nnU-Net ($20.69\%$) and standard Residual UNet ($4.29\%$), while fine-tuned UNETRs achieve $32.69\%\text{--}32.70\%$. Residual UNet collapses to $4.29\%$ due to gradient starvation under the 25-epoch budget ($75\text{--}150$ updates).
+4. **Extreme Scarcity Leadership ($1\%$ Data / 12 Volumes)**: With step-floor protection (`min_steps=250`, expanding $1\%$ to $84$ max epochs), **fine-tuned VisReg UNETR achieves #1 overall ($\mathbf{49.75\%}$ mean Dice; $67.11\%$ WT, $41.02\%$ TC, $41.13\%$ ET)**, significantly outperforming deeply supervised nnU-Net ($43.32\%$, $\mathbf{+6.43\text{pp}}$, $p=9.91 \times 10^{-8}$), Scratch UNETR ($44.13\%$, $\mathbf{+5.62\text{pp}}$, $p=2.71 \times 10^{-10}$), and 3D Residual UNet ($29.64\%$, $\mathbf{+20.11\text{pp}}$), with Frozen UNETR ranking #2 ($\mathbf{48.49\%}$). *Note: Scratch FPN's $32.36\%$ guarded mean Dice reflects $0.00\%$ tumor-only TC/ET Dice (all-zero TC/ET masks inflating guarded Dice via $21.49\%$ empty-case specificity; $\text{HD95}=154.39$); on tumor-present cases, VisReg FPN ($22.99\%$) and Frozen FPN ($22.90\%$) outperform Scratch FPN ($18.04\%$).
 
 ---
 
@@ -128,24 +128,26 @@ $$\Delta_{\text{Arch}} = \text{Score}(\text{ViT-Scratch}) - \text{Score}(\text{S
 $$\Delta_{\text{JEPA}} = \text{Score}(\text{VisReg JEPA}) - \text{Score}(\text{ViT-Scratch})$$
 
 ### Empirical Decomposition:
-1. **Full-Data Regime ($100\%$ Labels / 1,144 Volumes, 60-Epoch Master Benchmark)**:
+1. **Full-Data Regime ($100\%$ Labels / 1,144 Volumes, 60-Epoch Master Benchmark with TTA)**:
    - *UNETR Hybrid*: $\Delta_{\text{Arch}} = 68.19\% - 70.86\% = \mathbf{-2.67\text{pp}}$ (architectural inductive bias penalty vs. deeply supervised 3D nnU-Net); $\Delta_{\text{JEPA}} = 69.66\% - 68.19\% = \mathbf{+1.47\text{pp}}$.
    - *MultiScale FPN*: $\Delta_{\text{Arch}} = 66.13\% - 70.86\% = \mathbf{-4.73\text{pp}}$; $\Delta_{\text{JEPA}} = 67.05\% - 66.13\% = \mathbf{+0.92\text{pp}}$.
-2. **Moderate Scarcity Regime ($5\%$ Labels / 58 Volumes)**:
-   - *UNETR Hybrid*: $\Delta_{\text{Arch}} = 49.79\% - 47.06\% = \mathbf{+2.73\text{pp}}$ (vs. nnU-Net) or $\mathbf{+5.87\text{pp}}$ (vs. ResUNet $43.92\%$);
-     $\Delta_{\text{JEPA}} = 54.45\% - 49.79\% = \mathbf{+4.66\text{pp}}$.
-     **Net Effect**: $\Delta_{\text{Total}} = +2.73\text{pp} + 4.66\text{pp} = \mathbf{+7.39\text{pp}}$ over deeply supervised 3D nnU-Net, achieving top benchmark performance of $\mathbf{54.45\%}$.
-   - *MultiScale FPN*: $\Delta_{\text{Arch}} = 41.53\% - 47.06\% = \mathbf{-5.53\text{pp}}$;
-     $\Delta_{\text{JEPA}} = 51.67\% - 41.53\% = \mathbf{+10.14\text{pp}}$.
-     **Net Effect**: $\Delta_{\text{Total}} = -5.53\text{pp} + 10.14\text{pp} = \mathbf{+4.61\text{pp}}$ over deeply supervised 3D nnU-Net.
-3. **Moderate Scarcity Regime ($10\%$ Labels / 115 Volumes)**:
-   - *UNETR Hybrid*: $\Delta_{\text{Arch}} = 52.60\% - 50.66\% = \mathbf{+1.94\text{pp}}$;
-     $\Delta_{\text{JEPA}} = 57.68\% - 52.60\% = \mathbf{+5.08\text{pp}}$.
-     **Net Effect**: $\Delta_{\text{Total}} = +1.94\text{pp} + 5.08\text{pp} = \mathbf{+7.02\text{pp}}$ over deeply supervised 3D nnU-Net, securing #1 rank overall ($\mathbf{57.68\%}$).
-4. **Extreme Scarcity Regime ($1\%$ Labels / 12 Volumes)**:
-   - *Frozen UNETR Hybrid*: Achieves $\mathbf{34.32\%}$ mean Dice ($62.42\%$ WT), outperforming deeply supervised 3D nnU-Net ($20.69\%$, $46.34\%$ WT) by $\mathbf{+13.63\text{pp}}$ and 3D Residual UNet ($4.29\%$) by $\mathbf{+30.03\text{pp}}$, while fine-tuned VisReg UNETR ($32.69\%$) and Scratch UNETR ($32.70\%$) achieve comparable macro-average Dice driven by early convolutional stem convergence on Whole Tumor ($55.09\%\text{--}55.94\%$ WT).
-   - *MultiScale FPN*: $\Delta_{\text{Arch}} = 23.11\% - 20.69\% = \mathbf{+2.42\text{pp}}$ (vs. deeply supervised nnU-Net) or $\mathbf{+18.82\text{pp}}$ (vs. ResUNet $4.29\%$);
-     $\Delta_{\text{JEPA}} = 25.99\% - 23.11\% = \mathbf{+2.88\text{pp}}$ ($48.51\%$ WT vs. $39.43\%$ WT for Scratch FPN).
+2. **Severe Scarcity Regime ($5\%$ Labels / 58 Volumes, Converged 60-Epoch Protocol)**:
+   - *UNETR Hybrid*: $\Delta_{\text{Arch}} = 52.46\% - 52.49\% = \mathbf{-0.03\text{pp}}$ (vs. nnU-Net) or $\mathbf{+2.82\text{pp}}$ (vs. ResUNet $49.64\%$);
+     $\Delta_{\text{JEPA}} = 56.00\% - 52.46\% = \mathbf{+3.54\text{pp}}$ ($p = 7.29 \times 10^{-13}$).
+     **Net Effect**: $\Delta_{\text{Total}} = -0.03\text{pp} + 3.54\text{pp} = \mathbf{+3.51\text{pp}}$ over deeply supervised 3D nnU-Net ($p = 0.0029$), achieving #1 benchmark performance of $\mathbf{56.00\%}$.
+   - *MultiScale FPN*: $\Delta_{\text{Arch}} = 45.29\% - 52.49\% = \mathbf{-7.20\text{pp}}$;
+     $\Delta_{\text{JEPA}} = 51.17\% - 45.29\% = \mathbf{+5.88\text{pp}}$ ($p = 1.87 \times 10^{-25}$; Frozen FPN reaches $51.99\%$, $+6.70\text{pp}$).
+3. **Crossover Regime ($10\%$ Labels / 115 Volumes)**:
+   - *UNETR Hybrid*: $\Delta_{\text{Arch}} = 54.83\% - 56.21\% = \mathbf{-1.38\text{pp}}$;
+     $\Delta_{\text{JEPA}} = 56.00\% - 54.83\% = \mathbf{+1.17\text{pp}}$ ($p = 7.39 \times 10^{-10}$), matching nnU-Net within $0.21\text{pp}$ ($p = 0.375$, n.s.).
+   - *MultiScale FPN*: $\Delta_{\text{Arch}} = 51.31\% - 56.21\% = \mathbf{-4.90\text{pp}}$;
+     $\Delta_{\text{JEPA}} = 56.46\% - 51.31\% = \mathbf{+5.15\text{pp}}$ ($p = 1.62 \times 10^{-20}$), securing #1 overall at $10\%$ ($\mathbf{56.46\%}$).
+4. **High-Data Convolutional Re-Emergence ($25\%$ & $50\%$ Labels)**:
+   - At $25\%$ ($286$ vols), 3D nnU-Net overtakes ($\mathbf{62.84\%}$ vs. VisReg UNETR $61.55\%$, $-1.29\text{pp}$), while $\Delta_{\text{JEPA}}$ stays strongly positive ($+4.48\text{pp}$ UNETR, $+3.14\text{pp}$ FPN).
+   - At $50\%$ ($572$ vols), 3D nnU-Net leads at $\mathbf{67.33\%}$ vs. VisReg UNETR ($64.25\%$) and VisReg FPN ($63.68\%$), with $\Delta_{\text{JEPA}} = +0.36\text{pp}$ (UNETR) and $+2.35\text{pp}$ (FPN).
+5. **Extreme Scarcity Regime ($1\%$ Labels / 12 Volumes, `min_steps=250`)**:
+   - *UNETR Hybrid*: $\Delta_{\text{Arch}} = 44.13\% - 43.32\% = \mathbf{+0.81\text{pp}}$ (vs. nnU-Net); $\Delta_{\text{JEPA}} = 49.75\% - 44.13\% = \mathbf{+5.62\text{pp}}$ ($p = 2.71 \times 10^{-10}$). **Net Effect**: $\mathbf{+6.43\text{pp}}$ over deeply supervised 3D nnU-Net ($p = 9.91 \times 10^{-8}$) and $\mathbf{+20.11\text{pp}}$ over 3D Residual UNet ($29.64\%$), securing #1 overall ($\mathbf{49.75\%}$), followed by Frozen UNETR at #2 ($\mathbf{48.49\%}$, $+5.17\text{pp}$ vs. nnU-Net).
+   - *MultiScale FPN*: On tumor-present cases (`Dice_tumor_only`), VisReg FPN ($22.99\%$; WT $58.98\%$, TC $9.99\%$, $\text{HD95}=89.82$) and Frozen FPN ($22.90\%$; WT $58.01\%$, TC $10.62\%$, $\text{HD95}=55.43$) outperform Scratch FPN ($18.04\%$; WT $54.11\%$, $0.00\%$ TC/ET, $\text{HD95}=154.39$), whose higher guarded mean Dice ($32.36\%$ vs. $29.02\%$) arises solely from empty-mask specificity on the $21.49\%$ of TC/ET-absent scans.
 
 ---
 

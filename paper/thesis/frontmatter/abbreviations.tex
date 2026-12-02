@@ -1,0 +1,86 @@
+\chapter*{List of Abbreviations and Notation}
+\addcontentsline{toc}{chapter}{List of Abbreviations and Notation}
+
+\section*{Abbreviations and Acronyms}
+
+\begin{longtable}{@{}p{0.22\textwidth}p{0.73\textwidth}@{}}
+\toprule
+\textbf{Abbreviation} & \textbf{Full Term} \\
+\midrule
+\endhead
+AMP & Automatic Mixed Precision (FP16 / BF16) \\
+BFS & Breadth-First Search \\
+BraTS & Brain Tumor Segmentation Challenge \\
+CE & Cross-Entropy Loss \\
+CI & Confidence Interval \\
+CNN & Convolutional Neural Network \\
+Conv3d & Three-Dimensional Convolution \\
+DSC / Dice & Dice Similarity Coefficient \\
+DynUNet & Dynamic 3D U-Net (MONAI implementation of 3D nnU-Net) \\
+ECF & Empirical Characteristic Function \\
+EMA & Exponential Moving Average \\
+ET & Enhancing Tumor (BraTS label 3) \\
+FLAIR & Fluid-Attenuated Inversion Recovery (MRI sequence) \\
+FLOPs & Floating-Point Operations \\
+FPN & Feature Pyramid Network \\
+GELU & Gaussian Error Linear Unit \\
+GLI & Adult Glioma (BraTS 2024 post-treatment sub-challenge) \\
+GPU & Graphics Processing Unit \\
+HD95 & 95th Percentile Symmetric Hausdorff Distance \\
+I-JEPA & Image Joint-Embedding Predictive Architecture \\
+IoU & Intersection-over-Union (Jaccard Index) \\
+JEPA & Joint-Embedding Predictive Architecture \\
+KL & Kullback--Leibler Divergence \\
+LN & Layer Normalization \\
+LR & Learning Rate \\
+MAE & Masked Autoencoder \\
+MLP & Multi-Layer Perceptron \\
+MRI & Magnetic Resonance Imaging \\
+NETC & Non-Enhancing Tumor Core (BraTS label 1) \\
+nnU-Net & ``No-New-Net'' Self-Configuring 3D U-Net Framework \\
+OOD & Out-of-Distribution \\
+OT & Optimal Transport \\
+PE & Positional Embedding \\
+RC & Resection Cavity (BraTS label 4, post-surgical fluid void) \\
+RF & Radiofrequency (MRI coil $B_1$ field) \\
+RMD & Random Modality Dropout \\
+SD & Standard Deviation \\
+SIGReg & Sketched Isotropic Gaussian Regularization (LeJEPA) \\
+SNFH & Surrounding Non-Enhancing FLAIR Hyperintensity (BraTS label 2) \\
+SSL & Self-Supervised Learning \\
+SWD & Sliced-Wasserstein Distance \\
+T1 / T1c / T2 & Longitudinal ($T_1$), Contrast-Enhanced $T_1$, and Transverse ($T_2$) MRI \\
+TC & Tumor Core ($\text{NETC} \cup \text{ET} = \{1, 3\}$) \\
+TTA & Test-Time Augmentation \\
+UNETR & U-Net Transformers (Hybrid ViT-CNN Segmentation Architecture) \\
+V-JEPA & Video Joint-Embedding Predictive Architecture \\
+VICReg & Variance-Invariance-Covariance Regularization \\
+VISReg & Variance-Invariance-Sketching Regularization \\
+ViT & Vision Transformer \\
+WT & Whole Tumor ($\text{NETC} \cup \text{SNFH} \cup \text{ET} = \{1, 2, 3\}$) \\
+\bottomrule
+\end{longtable}
+
+\section*{Mathematical Notation}
+
+\begin{longtable}{@{}p{0.22\textwidth}p{0.73\textwidth}@{}}
+\toprule
+\textbf{Symbol} & \textbf{Definition} \\
+\midrule
+\endhead
+$\mathbf{X} \in \mathbb{R}^{B \times 4 \times 128^3}$ & Mini-batch of 4-modality canonical $128^3$ MRI volumes \\
+$\Omega_{\text{fg}}$ & Non-zero intracranial brain parenchyma voxel domain \\
+$E_\theta, P_\phi, g_\psi$ & Single online 3D ViT encoder, Transformer predictor, and auxiliary 2-layer projector MLP \\
+$D_{\text{enc}} = 384$, $d_p = 128$ & Encoder latent embedding dimension and auxiliary projector output dimension \\
+$\mathcal{I}_{\text{ctx}}, \mathcal{I}_{\text{tgt}}$ & Visible context token index set ($N_{\text{ctx}}=1{,}536$) and masked target index set ($N_{\text{tgt}}=776$) \\
+$\mathbf{Z}_{\text{ctx}}, \mathbf{Z}$ & Context encoder representations and tissue-filtered projected tokens \\
+$\mathrm{sg}(\cdot)$ & Stop-gradient operator halting backward differentiation \\
+$\mathcal{L}_{\text{pred}}, \mathcal{L}_{\text{VISReg}}$ & Latent Smooth-$L_1$ target prediction loss and total VISReg pre-training objective \\
+$\mathcal{L}_{\text{center}}, \mathcal{L}_{\text{scale}}, \mathcal{L}_{\text{shape}}$ & Decoupled batch-centering, coordinate-variance, and 1D Sliced-Wasserstein shape penalties \\
+$\mathbb{S}^{d_p - 1}, M$ & Unit hypersphere in $\mathbb{R}^{d_p}$ and number of random 1D projection directions ($M=1{,}024$) \\
+$\Phi^{-1}(\cdot)$ & Inverse cumulative distribution function (quantile function) of $\mathcal{N}(0, 1)$ \\
+$\lambda_{\text{reg}}(t), \eta(t)$ & Epoch-dependent regularizer annealing schedule and learning rate schedule \\
+$S^2 = \mathrm{erank}(\mathbf{Z})$ & Effective Spectral Rank based on normalized covariance eigenvalues $p_k = \sigma_k^2 / \sum_j \sigma_j^2$ \\
+$\Delta_{\text{Arch}}, \Delta_{\text{JEPA}}$ & Architectural inductive bias delta and controlled self-supervised pre-training delta \\
+\bottomrule
+\end{longtable}

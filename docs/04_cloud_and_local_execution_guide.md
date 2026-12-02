@@ -1,6 +1,6 @@
 # Cloud & Local Execution Guide (Google Colab GPU Suite & Local CLI)
 
-*Step-by-step operational guide for data preparation, Google Colab GPU pre-training, downstream fine-tuning, and automated benchmark aggregation.*
+*Step-by-step operational guide for **3D Self-Supervised Latent Representation Learning for Volumetric Brain Tumor MRI Segmentation** (data preparation, Google Colab GPU pre-training, downstream fine-tuning, and automated benchmark aggregation).*
 
 ---
 
@@ -32,7 +32,7 @@ notebooks/colab/                                    # Google Colab GPU Suite (8Â
 
 All downstream and baseline notebooks (`02`â€“`09`) share identical training hyperparameters (`SEED = 42`, `EPOCHS = 60`, `BATCH_SIZE = 4`, `PATCH_SIZE = 8`, `--deep_supervision`, `--amp`) and execute three evaluation stages automatically before packaging outputs to Google Drive:
 1. **Holdout Test Evaluation (`scripts/evaluate_3d.py`)**: Computes WT, TC, ET Dice and HD95 (in canonical voxels) over the held-out test split ($N=242$) with 4-fold TTA (`--tta`), plus Effective Spectral Rank ($S^2$) for ViT models.
-2. **Low-Data Label Efficiency (`scripts/evaluate_low_data_3d.py`)**: Evaluates $1\%, 5\%, 10\%, 25\%, 50\%, 100\%$ stratified training subsets (default 25 epochs / 75 gradient updates with `--min_steps 0`, selecting the best checkpoint on the validation split before evaluating once on the test split).
+2. **Low-Data Label Efficiency (`notebooks/low_label/` & `scripts/evaluate_low_data_3d.py`)**: Evaluates strictly nested $1\%, 5\%, 10\%, 25\%, 50\%$ stratified training subsets via 8 dedicated parallel Colab notebooks (`MAX_EPOCHS = 60`, `MIN_STEPS = 250` expanding `1%` to `84` max epochs, `MIN_EPOCHS = 30`, `PATIENCE = 10`, `BATCH_SIZE = 4`), selecting `_best.pt` strictly on the validation split before evaluating once on the 242 held-out test volumes (no TTA) and pairing with the 60-epoch no-TTA `100%` Clean Baseline during aggregation (`outputs/experiments/low_label/`).
 3. **OOD Scanner Shift & Missing-Modality Evaluation (`scripts/evaluate_ood_3d.py`)**: Evaluates robustness under 3D Rician noise, $B_1$ RF bias fields, and zero-imputed single-modality inputs (`FLAIR Only`, `T1ce Only`).
 
 ---

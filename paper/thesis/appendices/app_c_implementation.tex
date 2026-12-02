@@ -1,0 +1,141 @@
+\chapter{Core PyTorch Implementation and Reproducibility Guide}
+\label{app:implementation}
+
+To support transparent inspection and exact reproducibility, this appendix provides verbatim excerpts of the two core PyTorch modules implementing teacher-free 3D VisReg JEPA (decoupled Sliced-Wasserstein regularization in \texttt{VisRegLoss} and single-encoder volumetric masking/prediction in \texttt{SingleEncoderJEPA3D}), followed by the canonical command-line workflow used to reproduce every experiment and statistical table in this thesis.
+
+\section{Decoupled VISReg Optimal-Transport Loss}
+\label{sec:app_c_visreg_loss}
+
+Listing~\ref{lst:visreg_loss} presents the exact implementation of \texttt{VisRegLoss} from \path{src/brats_jepa_3d/losses/visreg_loss.py}. Notable numerical safeguards include stop-gradient standardization of both empirical mean and coordinate standard deviation prior to random hypersphere sketching, and strict \texttt{torch.float32} execution of $\operatorname{erf}^{-1}$ Gaussian quantiles and 1D sorting to eliminate \texttt{float16} tail overflow under Automatic Mixed Precision.
+
+\begin{lstlisting}[language=Python, caption={Verbatim PyTorch implementation of decoupled Center, Scale, and 1D Sliced-Wasserstein Shape regularization in \texttt{src/brats\_jepa\_3d/losses/visreg\_loss.py}.}, label={lst:visreg_loss}]
+def _center_loss(self, z: torch.Tensor) -> torch.Tensor:
+    """Center regularization: (1/D) * ||mu_z||_2^2."""
+    mu = z.float().mean(dim=0)
+    return torch.mean(mu**2)
+
+def _scale_loss(self, z: torch.Tensor) -> torch.Tensor:
+    """Scale regularization: coordinate-wise unit standard deviation."""
+    std_z = torch.sqrt(z.float().var(dim=0, unbiased=False) + 1e-6)
+    if self.scale_loss_type == "hinge":
+        return torch.mean(F.relu(self.target_std - std_z))
+    return torch.mean((self.target_std - std_z) ** 2)
+
+def _sliced_wasserstein_distance(
+    self, z: torch.Tensor, generator: torch.Generator | None = None
+) -> torch.Tensor:
+    """Shape regularization: 1D SWD against analytical N(0,1) quantiles."""
+    N, D = z.shape
+
+    # Detach both mu and std so shape gradients are decoupled from center/scale
+    mu = z.mean(dim=0, keepdim=True).detach()
+    std = torch.sqrt(z.var(dim=0, unbiased=False, keepdim=True) + 1e-6)
+    z_norm = (z - mu) / (std.detach() + 1e-6)
+
+    if generator is None:
+        u = torch.randn(D, self.num_projections, device=z.device, dtype=torch.float32)
+    else:
+        u = torch.randn(D, self.num_projections, generator=generator, dtype=torch.float32).to(
+            z.device
+        )
+    u = F.normalize(u, p=2, dim=0)  # [D, M]
+
+    # Project and sort strictly in float32 to prevent AMP float16 underflow
+    proj = z_norm.float() @ u
+    sorted_proj, _ = torch.sort(proj, dim=0)  # [N, M]
+
+    # Exact standard normal quantiles: Phi^{-1}((i - 0.5) / N) in float32
+    probs = (torch.arange(1, N + 1, device=z.device, dtype=torch.float32) - 0.5) / N
+    gaussian_quantiles = torch.erfinv(2.0 * probs - 1.0) * math.sqrt(2.0)
+    target_quantiles = gaussian_quantiles.unsqueeze(-1).expand_as(sorted_proj)
+
+    swd = F.mse_loss(sorted_proj, target_quantiles) if self.swd_metric == "mse" else F.l1_loss(sorted_proj, target_quantiles)
+    return swd.to(dtype=z.dtype)
+\end{lstlisting}
+
+\section{Single-Encoder 3D JEPA Forward Pass}
+\label{sec:app_c_single_encoder}
+
+Listing~\ref{lst:single_encoder} presents the forward pass of \texttt{SingleEncoderJEPA3D} from \path{src/brats_jepa_3d/models/single_encoder_jepa_3d.py}, illustrating deterministic stop-gradient target generation with \texttt{dropout\_disabled}, sparse context encoding, auxiliary projector mapping with tissue filtering, and multi-target prediction.
+
+\begin{lstlisting}[language=Python, caption={Verbatim PyTorch forward pass of \texttt{SingleEncoderJEPA3D} in \texttt{src/brats\_jepa\_3d/models/single\_encoder\_jepa\_3d.py}.}, label={lst:single_encoder}]
+def forward(
+    self,
+    images: torch.Tensor,
+    context_indices: torch.Tensor,
+    target_indices_list: list[torch.Tensor],
+    context_tissue_mask: torch.Tensor | None = None,
+) -> dict[str, Any]:
+    # 1. Target representations: full volume, no gradients, dropout disabled
+    with torch.no_grad(), dropout_disabled(self.context_encoder):
+        target_full_tokens = self.context_encoder(images)  # [B, 4096, 384]
+
+    # 2. Context representations: sparse visible BFS patches with active autograd
+    context_tokens = self.context_encoder(
+        images, patch_indices=context_indices
+    )  # [B, 1536, 384]
+
+    # 3. Auxiliary projector (384 -> 1024 -> 128) + strict intracranial filtering
+    if self.projector is not None:
+        full_projected = self.projector(context_tokens)
+        projected_tokens = filter_tissue_tokens(full_projected, context_tissue_mask)
+        reg_tokens = projected_tokens
+    else:
+        projected_tokens = None
+        reg_tokens = filter_tissue_tokens(context_tokens, context_tissue_mask)
+
+    # 4. Predict all K=6 anisotropic target cuboids in a single shared pass
+    predictions = self.predictor.forward_multi_targets(
+        context_tokens, context_indices, target_indices_list
+    )
+
+    # 5. Gather detached reference target embeddings
+    targets = []
+    B, _, D = target_full_tokens.shape
+    for target_indices in target_indices_list:
+        N_tgt = target_indices.shape[1]
+        gather_idx = target_indices.unsqueeze(-1).expand(B, N_tgt, D)
+        targets.append(torch.gather(target_full_tokens, dim=1, index=gather_idx).detach())
+
+    return {
+        "predictions": predictions,
+        "targets": targets,
+        "context_tokens": context_tokens,
+        "tissue_tokens": reg_tokens,
+        "projected_tokens": projected_tokens if projected_tokens is not None else reg_tokens,
+        "target_tokens": target_full_tokens,
+    }
+\end{lstlisting}
+
+\section{End-to-End Reproducibility Commands and Environment}
+\label{sec:app_c_repro}
+
+All experiments execute deterministically ($\text{seed} = 42$) under Python~3.11+, PyTorch~2.x with CUDA AMP FP16, MONAI (\texttt{DynUNet}), SciPy (\texttt{cKDTree}, \texttt{wilcoxon}), and scikit-learn (grouped stratification). Listing~\ref{lst:repro_cli} documents the exact command-line invocations reproducing the entire pipeline from data preparation through paper-table aggregation and regression testing.
+
+\begin{lstlisting}[language=bash, caption={Canonical CLI commands reproducing data preparation, 200-epoch pre-training, full/low-data benchmarking, OOD stress testing, report aggregation, and 172-test verification.}, label={lst:repro_cli}]
+# 1. Patient-grouped zero-leakage preprocessing (BraTS 2024 GLI -> 128^3)
+python scripts/prepare_data_3d.py --raw_dir data/raw/brats2024 --out_dir data/processed
+
+# 2. 200-epoch teacher-free 3D VisReg JEPA pre-training (8^3 patches, B=32)
+python scripts/train_jepa_3d.py --model visreg_jepa_3d --epochs 200 --batch_size 32 \
+    --lr 5e-4 --min_lr 1e-5 --warmup_epochs 10 --reg_warmup_epochs 30 --reg_min_scale 0.10
+
+# 3. Downstream 60-epoch segmentation (e.g., VisReg UNETR with deep supervision)
+python scripts/train_downstream_3d.py --model visreg_unetr --epochs 60 --batch_size 4 \
+    --lr 3e-4 --deep_supervision --checkpoint outputs/experiments/visreg_pretrain_outputs/best.pt
+
+# 4. Converged low-data sweep (1%, 5%, 10%, 25%, 50% with min_steps=250 floor)
+python scripts/evaluate_low_data_3d.py --model visreg_unetr --fractions 0.01 0.05 0.10 0.25 0.50 \
+    --epochs 60 --min_steps 250 --min_epochs 30 --patience 10 --batch_size 4 --deep_supervision
+
+# 5. OOD synthetic shifts & missing-modality triage (N=242 test cohort)
+python scripts/evaluate_ood_3d.py --checkpoint <model_best.pt> --split test
+
+# 6. Aggregate CSV reports, paired Wilcoxon/bootstrap CIs, and figures
+python scripts/combine_and_generate_paper_artifacts.py
+python paper/latex/figures/gen_figures.py
+python paper/thesis/scripts/gen_thesis_figures.py
+
+# 7. Execute complete 7-suite automated verification harness (172 tests)
+pytest tests/ -v
+\end{lstlisting}

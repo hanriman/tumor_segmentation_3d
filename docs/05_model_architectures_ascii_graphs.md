@@ -1,6 +1,6 @@
 # 3D BraTS Model Architectures: Layer-by-Layer ASCII Graphs
 
-This document details the exact layer topologies, tensor dimensions, skip connections, and parameter distributions across all models in the repository.
+This document details the exact layer topologies, tensor dimensions, skip connections, and parameter distributions across all models in **3D Self-Supervised Latent Representation Learning for Volumetric Brain Tumor MRI Segmentation** (`thesis_3d`).
 
 ---
 

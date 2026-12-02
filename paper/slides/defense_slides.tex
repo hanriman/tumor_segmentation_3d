@@ -1,0 +1,375 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+
+% Theme & Color Palette (University of Debrecen Academic Navy & Gold)
+\usetheme{Madrid}
+\usecolortheme{default}
+\definecolor{UDNavy}{RGB}{18, 46, 86}
+\definecolor{UDBlue}{RGB}{35, 87, 137}
+\definecolor{UDGold}{RGB}{184, 134, 11}
+\definecolor{UDLight}{RGB}{242, 245, 249}
+
+\setbeamercolor{structure}{fg=UDNavy}
+\setbeamercolor{palette primary}{bg=UDNavy,fg=white}
+\setbeamercolor{palette secondary}{bg=UDBlue,fg=white}
+\setbeamercolor{palette tertiary}{bg=UDNavy,fg=white}
+\setbeamercolor{titlelike}{bg=UDNavy,fg=white}
+\setbeamercolor{block title}{bg=UDNavy,fg=white}
+\setbeamercolor{block body}{bg=UDLight,fg=black}
+\setbeamercolor{block title alerted}{bg=UDGold,fg=white}
+\setbeamercolor{block body alerted}{bg=UDLight,fg=black}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}{%
+  \leavevmode%
+  \hbox{%
+    \begin{beamercolorbox}[wd=.38\paperwidth,ht=2.3ex,dp=1ex,leftskip=1em]{author in head/foot}%
+      \usebeamerfont{author in head/foot}Hanifan Rizki Nurahman \textbar\ Data Science MSc
+    \end{beamercolorbox}%
+    \begin{beamercolorbox}[wd=.47\paperwidth,ht=2.3ex,dp=1ex,center]{title in head/foot}%
+      \usebeamerfont{title in head/foot}University of Debrecen, Faculty of Informatics
+    \end{beamercolorbox}%
+    \begin{beamercolorbox}[wd=.15\paperwidth,ht=2.3ex,dp=1ex,right,rightskip=1em]{date in head/foot}%
+      \usebeamerfont{date in head/foot}\insertframenumber{} / \inserttotalframenumber
+    \end{beamercolorbox}%
+  }%
+  \vskip0pt%
+}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\graphicspath{{../thesis/figures/}{../latex/figures/}}
+
+\title[3D Self-Supervised Latent Representation Learning]{3D Self-Supervised Latent Representation Learning for Volumetric Brain Tumor MRI Segmentation}
+\subtitle{Master's Thesis Defense}
+\author[H. R. Nurahman]{%
+  \texorpdfstring{\textbf{Candidate:} Hanifan Rizki Nurahman (Data Science MSc)\\[0.3em]\textbf{Supervisor:} Dr.\ Bal\'azs Harangi, Associate Professor}{Hanifan Rizki Nurahman}%
+}
+\institute[University of Debrecen]{%
+  \texorpdfstring{UNIVERSITY OF DEBRECEN\\FACULTY OF INFORMATICS}{University of Debrecen, Faculty of Informatics}%
+}
+\date{Debrecen, 2026}
+
+\begin{document}
+
+% =========================================================================
+% SLIDE 1: TITLE
+% =========================================================================
+\begin{frame}[plain]
+  \titlepage
+\end{frame}
+
+% =========================================================================
+% SLIDE 2: EXECUTIVE SUMMARY & VOXEL PARADOX
+% =========================================================================
+\begin{frame}{Executive Summary and the Voxel Paradox}
+  \begin{alertblock}{Central Research Question (The Voxel Paradox)}
+    \emph{Can a 3D architecture explicitly designed to avoid pixel- or voxel-level reconstruction perform dense, multi-compartment volumetric segmentation of brain tumors?}
+  \end{alertblock}
+  \vspace{0.1em}
+  \small
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \textbf{What We Built and Evaluated}
+      \begin{itemize}
+        \item Teacher-free, single-encoder \textbf{3D VISReg JEPA} combining 3D spatial masked prediction with decoupled Sliced-Wasserstein regularization.
+        \item Controlled \textbf{8-arm benchmark} on BraTS 2024 Adult Glioma ($N = 242$ held-out test patients).
+        \item Evaluates \textbf{WT}, \textbf{TC}, and \textbf{ET} across full data, nested low-data ($1\%\text{--}100\%$), synthetic scanner shifts, and missing-modality triage.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \textbf{Three Core Findings (Single Seed)}
+      \begin{enumerate}
+        \item \textbf{Dense Decodability}: Freezing the pre-trained ViT encoder reaches $69.34\%$ Mean Dice with UNETR (within $0.32\text{pp}$ of full fine-tuning).
+        \item \textbf{Label-Efficiency Dividend}: VisReg UNETR ranks \#1 at $1\%$ ($49.75\%$, $+6.43\text{pp}$ vs.\ nnU-Net) and $5\%$ ($56.00\%$, $+3.51\text{pp}$), before nnU-Net reclaims $\ge 25\%$.
+        \item \textbf{Missing-Modality Resilience}: VisReg UNETR ranks \#1 on FLAIR-only ($44.61\%$) and avoids T1c-only collapse ($+12.67\text{pp}$ vs.\ Scratch UNETR).
+      \end{enumerate}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =========================================================================
+% SLIDE 3: CLINICAL MOTIVATION & SSL GAP
+% =========================================================================
+\begin{frame}{Clinical Motivation and Limitations of Existing SSL in 3D MRI}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{The 3D Neuro-Oncology Annotation Bottleneck}
+        \begin{itemize}
+          \item Adult gliomas infiltrate irregularly in 3D along white matter tracts; 2D slice models break through-plane continuity.
+          \item Fully supervised 3D CNNs (3D nnU-Net) excel with abundant labels, but degrade sharply when expert 3D contours drop to $12\text{--}58$ scans.
+          \item Post-treatment scans also contain resection cavities (RC) and empty active sub-compartments ($52/242 = 21.49\%$ test scans lack active TC/ET).
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \begin{block}{Why Standard SSL Paradigms Struggle}
+        \begin{itemize}
+          \item \textbf{Generative MIM (3D MAE)}: Reconstructing raw voxels devotes capacity to non-biological Rician thermal noise and $B_1$ RF coil drift.
+          \item \textbf{Contrastive SSL (SimCLR, MoCo)}: Every human brain shares macroscopic anatomy; treating other patients as negatives causes false-negative gradients.
+          \item \textbf{EMA JEPA (I-JEPA, V-JEPA)}: Requires a duplicate momentum teacher network ($\approx 40\%$ extra 3D VRAM) and heuristic momentum schedules.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =========================================================================
+% SLIDE 4: DATASET & ZERO-LEAKAGE PROTOCOL
+% =========================================================================
+\begin{frame}{BraTS 2024 GLI Cohort and Zero-Leakage Protocol}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \textbf{Multi-Parametric MRI ($4 \times 128^3$ Canonical Grid)}
+      \begin{itemize}
+        \item \textbf{T1}: Structural anatomy and hypointense necrosis.
+        \item \textbf{T1c}: Blood--brain barrier breakdown / enhancing rim.
+        \item \textbf{T2}: Fluid sensitivity and ventricular mass effect.
+        \item \textbf{FLAIR}: CSF-suppressed peritumoral edema (SNFH).
+      \end{itemize}
+      \vspace{0.3em}
+      \textbf{BraTS 2024 Post-Treatment Regions}
+      \begin{itemize}
+        \item \textbf{WT} $= \{1, 2, 3\}$, \textbf{TC} $= \{1, 3\}$, \textbf{ET} $= \{3\}$; Resection Cavity $\{4\}$ trained as foreground, excluded from active tumor metrics.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \textbf{Leakage-Free Base-Patient Partitioning ($N = 1{,}621$)}
+      \begin{table}
+        \centering\footnotesize
+        \begin{tabular}{@{}lcc@{}}
+          \toprule
+          \textbf{Split} & \textbf{Volumes} & \textbf{Share} \\
+          \midrule
+          Training ($\mathcal{P}_{\text{train}}$) & $1{,}144$ & $70.6\%$ \\
+          Validation ($\mathcal{P}_{\text{val}}$) & $235$ & $14.5\%$ \\
+          Held-Out Test ($\mathcal{P}_{\text{test}}$) & $242$ & $14.9\%$ \\
+          \bottomrule
+        \end{tabular}
+      \end{table}
+      \begin{itemize}
+        \item Longitudinal scans grouped atomically by \texttt{base\_id} ($0\%$ patient overlap).
+        \item Strictly nested stratified low-data tiers: $1\%$ ($12$), $5\%$ ($58$), $10\%$ ($115$), $25\%$ ($286$), $50\%$ ($572$), $100\%$ ($1{,}144$).
+        \item Zero-imputed Random Modality Dropout ($p_{\text{drop}}=0.25$, \texttt{rescale=False}) for train/eval parity.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =========================================================================
+% SLIDE 5: SYSTEM ARCHITECTURE & BRAIN-AWARE MASKING
+% =========================================================================
+\begin{frame}{3D VISReg JEPA Architecture and Brain-Aware Masking}
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.58\textheight,keepaspectratio]{method_architecture_schematic.png}
+  \vspace{0.2em}
+  \footnotesize
+  \begin{itemize}
+    \item \textbf{Tokenization}: $8^3$ patches $\to 16^3 = 4{,}096$ tokens ($D = 384$, 8-layer ViT) with separable 3D sinusoidal coordinates.
+    \item \textbf{Anisotropic Target Jitter}: 6 multi-aspect cuboids ($776$ tokens, $18.9\%$) with $\ge 25\%$ parenchyma threshold to block empty-air shortcuts.
+    \item \textbf{26-Connected BFS Context}: $1{,}536$ contiguous visible tokens ($37.5\%$) $\to \mathbf{85.9\%}$ \textbf{attention FLOP reduction}.
+  \end{itemize}
+\end{frame}
+
+% =========================================================================
+% SLIDE 6: VISREG MATHEMATICS & PRE-TRAINING CONVERGENCE
+% =========================================================================
+\begin{frame}{Teacher-Free VISReg Mathematics and 200-Epoch Convergence}
+  \begin{columns}[T]
+    \begin{column}{0.44\textwidth}
+      \footnotesize
+      \textbf{Decoupled Optimal-Transport Loss} (on tissue-filtered projector $g_\psi: 384 \to 1024 \to 128$):
+      \begin{align*}
+        \mathcal{L}_{\text{center}} &= \tfrac{1}{d_p}\|\boldsymbol{\mu}_z\|_2^2, \quad
+        \mathcal{L}_{\text{scale}} = \tfrac{1}{d_p}\sum_d (1 - \sigma_d)^2 \\
+        \mathcal{L}_{\text{shape}} &= \text{1D SWD}\!\left(\frac{\mathbf{z} - \mathrm{sg}(\boldsymbol{\mu}_z)}{\mathrm{sg}(\boldsymbol{\sigma}_z) + \epsilon},\; \mathcal{N}(\mathbf{0}, \mathbf{I})\right)
+      \end{align*}
+      \begin{itemize}
+        \item $M = 1{,}024$ unit rays in \texttt{float32}; $\lambda_c = \lambda_{sc} = 1.0$, $\lambda_{sh} = 4.0$.
+        \item Tissue-only filtering avoids the background air-spike distortion ($23\times$ scale, $19\times$ shape).
+        \item \textbf{200-ep pre-training ($6.92\text{ h}$)}: loss $0.928 \to 0.230$; projector rank $S^2 = \mathbf{120.60 / 128}$ ($94.2\%$).
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.55\textwidth}
+      \centering
+      \includegraphics[width=\textwidth,height=0.73\textheight,keepaspectratio]{pretrain_visreg_dynamics.pdf}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =========================================================================
+% SLIDE 7: CONTROLLED 8-ARM DESIGN & ATTRIBUTION
+% =========================================================================
+\begin{frame}{Controlled Eight-Arm Experimental Design and Attribution}
+  \begin{block}{Additive Attribution Framework}
+    \centering
+    $\Delta_{\text{Total}} = \Delta_{\text{Arch}} + \Delta_{\text{JEPA}}, \qquad
+    \Delta_{\text{Arch}} = \text{Scratch ViT} - \text{CNN}, \qquad
+    \Delta_{\text{JEPA}} = \text{VisReg JEPA} - \text{Scratch ViT}$
+  \end{block}
+  \vspace{0.2em}
+  \begin{table}
+    \centering\scriptsize
+    \begin{tabular}{@{}lllllcc@{}}
+      \toprule
+      \textbf{Arm} & \textbf{Backbone} & \textbf{Decoder} & \textbf{Init / Regime} & \textbf{Raw Skips} & \textbf{Params} \\
+      \midrule
+      3D nnU-Net & MONAI DynUNet $(32\text{--}512)$ & 5-stage Conv & Scratch & Yes & $22.75\text{M}$ \\
+      3D Residual UNet & 5-stage ResUNet & Conv + Skips & Scratch & Yes & $19.23\text{M}$ \\
+      VisReg UNETR & 3D ViT ($L=8$) & UNETR Hybrid & 200-ep JEPA (FT) & Yes ($128^3, 64^3$) & $29.52\text{M}$ \\
+      VisReg FPN & 3D ViT ($L=8$) & Multi-Scale FPN & 200-ep JEPA (FT) & No (Pure Latent) & $24.81\text{M}$ \\
+      Scratch UNETR / FPN & 3D ViT ($L=8$) & UNETR / FPN & Random (FT) & Yes / No & $29.52 / 24.81\text{M}$ \\
+      Frozen UNETR / FPN & 3D ViT ($L=8$) & UNETR / FPN & 200-ep (Frozen) & Yes / No & $29.52 / 24.81\text{M}$ \\
+      \bottomrule
+    \end{tabular}
+  \end{table}
+  \footnotesize
+  \begin{itemize}
+    \item All 8 arms share identical 4-stage multi-scale deep supervision ($[0.533, 0.267, 0.133, 0.067]$), Soft Dice + CE loss, AdamW ($\text{lr}=3\times10^{-4}$), and converged low-data schedule ($\text{min\_steps}=250$, $\text{min\_epochs}=30$, $\text{patience}=10$).
+  \end{itemize}
+\end{frame}
+
+% =========================================================================
+% SLIDE 8: FULL-DATA MASTER BENCHMARK
+% =========================================================================
+\begin{frame}{Full-Data Master Benchmark ($N = 242$, 60 Epochs, 4-Fold TTA)}
+  \begin{table}
+    \centering\scriptsize
+    \setlength{\tabcolsep}{4pt}
+    \begin{tabular}{@{}lccccccc@{}}
+      \toprule
+      \textbf{Model Architecture} & \textbf{WT (\%)} & \textbf{TC (\%)} & \textbf{ET (\%)} & \textbf{Mean (\%)} & \textbf{WT HD95} & \textbf{TC/ET HD95} & \textbf{Lat. (ms)} \\
+      \midrule
+      \textbf{3D nnU-Net} & $\mathbf{84.47}$ & $\mathbf{64.35}$ & $\mathbf{63.76}$ & $\mathbf{70.86}$ & $\mathbf{5.28}$ & $\mathbf{11.66 / 11.12}$ & $1089.7$ \\
+      VisReg UNETR (FT) & $84.11$ & $62.56$ & $62.30$ & $69.66$ & $5.70$ & $39.29 / 38.82$ & $1347.5$ \\
+      Frozen UNETR (Probe) & $83.29$ & $62.38$ & $62.35$ & $69.34$ & $5.79$ & $31.53 / 31.11$ & $1446.2$ \\
+      Scratch UNETR & $82.66$ & $61.10$ & $60.80$ & $68.19$ & $6.04$ & $34.08 / 33.67$ & $1343.3$ \\
+      VisReg FPN (FT) & $82.38$ & $59.63$ & $59.15$ & $67.05$ & $6.07$ & $44.43 / 44.10$ & $1274.8$ \\
+      Scratch FPN & $81.27$ & $58.84$ & $58.29$ & $66.13$ & $6.24$ & $32.80 / 32.44$ & $1181.7$ \\
+      3D Residual UNet & $81.99$ & $57.87$ & $57.64$ & $65.83$ & $6.50$ & $15.69 / 15.18$ & $\mathbf{488.8}$ \\
+      Frozen FPN (Pure Latent) & $80.39$ & $54.84$ & $54.31$ & $63.18$ & $6.76$ & $50.45 / 50.11$ & $1629.8$ \\
+      \bottomrule
+    \end{tabular}
+  \end{table}
+  \footnotesize
+  \begin{itemize}
+    \item \textbf{CNN Full-Data Ceiling}: 3D nnU-Net leads every overlap and surface metric ($70.86\%$ Mean Dice; $9.35$ macro HD95) and preserves higher tumor-only TC/ET recall ($66.17\% / 65.42\%$ vs.\ $56.00\% / 55.67\%$ for VisReg UNETR).
+    \item \textbf{Frozen Decodability}: Pure-latent Frozen FPN reaches $63.18\%$ ($80.39\%$ WT) with zero raw-image skips; Frozen UNETR reaches $69.34\%$, beating Scratch UNETR ($+1.15\text{pp}$) and matching full fine-tuning within $0.32\text{pp}$.
+  \end{itemize}
+\end{frame}
+
+% =========================================================================
+% SLIDE 9: LOW-DATA LABEL EFFICIENCY
+% =========================================================================
+\begin{frame}{Low-Data Label Efficiency and Empirical Crossover ($1\%\text{--}100\%$, No TTA)}
+  \begin{columns}[T]
+    \begin{column}{0.54\textwidth}
+      \centering
+      \includegraphics[width=\textwidth,height=0.73\textheight,keepaspectratio]{low_data_label_efficiency.pdf}
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \footnotesize
+      \textbf{Converged Protocol} ($\text{min\_steps}=250$, val-selected \texttt{\_best.pt}, Holm-adjusted Wilcoxon):
+      \begin{itemize}
+        \item \textbf{$1\%$ ($12$ vols)}: \textbf{VisReg UNETR \#1} ($49.75\%$), beating nnU-Net ($43.32\%$, $\mathbf{+6.43\text{pp}}$, $p_{\text{Holm}}=1.5\times10^{-6}$) and Scratch UNETR ($44.13\%$, $\mathbf{+5.61\text{pp}}$, $p_{\text{Holm}}=5.4\times10^{-9}$). Frozen UNETR ranks \#2 ($48.49\%$, $p_{\text{Holm}}=0.139$, n.s.).
+        \item \textbf{$5\%$ ($58$ vols)}: \textbf{VisReg UNETR \#1} ($56.00\%$), beating nnU-Net ($+3.51\text{pp}$, $p_{\text{Holm}}=0.023$) and Scratch UNETR ($+3.55\text{pp}$, $p_{\text{Holm}}=1.8\times10^{-11}$).
+        \item \textbf{$10\%$ ($115$ vols)}: Tight crossover ($56.00\text{--}56.46\%$; nnU-Net vs.\ VisReg UNETR n.s., $p_{\text{Holm}}=0.617$).
+        \item \textbf{$\ge 25\%$}: 3D nnU-Net reclaims the ceiling ($62.84\% \to 67.33\% \to 69.04\%$), while $\Delta_{\text{JEPA}} > 0$ holds at $5\%\text{--}100\%$ for both decoders (except $1\%$ pure-latent FPN).
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =========================================================================
+% SLIDE 10: OOD SCANNER SHIFTS & MISSING MODALITY TRIAGE
+% =========================================================================
+\begin{frame}{Scanner Shift Robustness and Missing-Modality Triage ($N = 242$)}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \centering
+      \includegraphics[width=\textwidth,height=0.73\textheight,keepaspectratio]{missing_modality_ood.pdf}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \footnotesize
+      \textbf{1. Continuous Scanner Shifts (No Retraining)}
+      \begin{itemize}
+        \item \textbf{Rician Noise ($\sigma=0.08$)}: Fine-tuned models drop $\le 0.45\text{pp}$ (nnU-Net $69.25\%$, VisReg UNETR $68.35\%$); Frozen UNETR drops $-2.41\text{pp}$.
+        \item \textbf{$B_1$ Bias ($s=0.35$)}: nnU-Net and all ViTs drop $\le 0.85\text{pp}$ (Frozen UNETR $-0.85\text{pp}$).
+      \end{itemize}
+      \vspace{0.3em}
+      \textbf{2. Emergency Single-Sequence Triage}
+      \begin{itemize}
+        \item \textbf{FLAIR-Only}: \textbf{VisReg UNETR \#1} at $\mathbf{44.61\%}$ ($+4.82\text{pp}$ vs.\ nnU-Net $39.79\%$; $\Delta_{\text{JEPA}} = +4.29\text{pp}$ vs.\ Scratch UNETR $40.32\%$). All 4 VisReg models beat nnU-Net.
+        \item \textbf{T1c-Only}: nnU-Net leads ($53.70\%$); VisReg UNETR ($49.22\%$) shows a $\mathbf{+12.67\text{pp}}$ advantage over collapsed Scratch UNETR ($36.55\%$).
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =========================================================================
+% SLIDE 11: MECHANISTIC PROBING & QUALITATIVE CASE
+% =========================================================================
+\begin{frame}{Spectral Geometry, Frozen Probing, and Qualitative 3D Case}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \centering
+      \includegraphics[width=\textwidth,height=0.56\textheight,keepaspectratio]{latent_geometry_and_probing.pdf}
+      \scriptsize
+      \begin{itemize}
+        \item Tissue-filtered encoder rank ($/384$): VisReg FPN $81.78$, VisReg UNETR $69.13$, Frozen $67.71$ vs.\ Scratch UNETR $30.95$ ($\mathbf{+123\%}$).
+        \item \emph{Untested hypothesis}: random CNN stems may shortcut gradients in Scratch UNETR; requires stem ablation to verify.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \centering
+      \includegraphics[width=\textwidth,height=0.56\textheight,keepaspectratio]{qualitative_segmentation_cases.png}
+      \scriptsize
+      \begin{itemize}
+        \item Held-out case \texttt{BraTS-GLI-00005-100}: Axial ($Z=80$), Coronal ($Y=32$), Sagittal ($X=91$).
+        \item Smooth 3D volumetric WT continuity without 2D through-plane stepping; $8^3$ patches mildly smooth thin ET rims.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =========================================================================
+% SLIDE 12: PRACTICAL GUIDANCE, LIMITATIONS & CONCLUSION
+% =========================================================================
+\begin{frame}{Practical Deployment Guidance, Limitations, and Conclusion}
+  \begin{table}
+    \centering\scriptsize
+    \begin{tabular}{@{}lll@{}}
+      \toprule
+      \textbf{Clinical / Research Regime} & \textbf{Recommended Model} & \textbf{Empirical Basis (BraTS 2024 GLI)} \\
+      \midrule
+      Severe label scarcity ($\le 5\%$, $12\text{--}58$ scans) & \textbf{VisReg UNETR (FT)} & \#1 at $1\%$ ($49.75\%$) \& $5\%$ ($56.00\%$), Holm-sig. \\
+      Minimal fine-tuning / frozen backbone & \textbf{Frozen UNETR Probe} & $69.34\%$ at $100\%$ ($-0.32\text{pp}$ vs.\ FT); $48.49\%$ at $1\%$ \\
+      Abundant annotations ($\ge 25\%\text{--}100\%$) & \textbf{3D nnU-Net} & Top accuracy ($70.86\%$ TTA) \& sharpest HD95 ($9.35$) \\
+      Gadolinium-free FLAIR-only triage & \textbf{VisReg UNETR (FT)} & \#1 overall ($44.61\%$ vs.\ $39.79\%$ nnU-Net) \\
+      Real-time low-latency inference & \textbf{3D Residual UNet} & $488.8\text{ ms}$ ($2.76\times$ faster than UNETR) \\
+      \bottomrule
+    \end{tabular}
+  \end{table}
+  \vspace{0.2em}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \footnotesize
+      \textbf{Key Limitations}
+      \begin{itemize}
+        \item Single training seed ($\text{seed}=42$); 60-ep matched nnU-Net (vs.\ 1,000-ep standalone).
+        \item No compute-matched 3D MAE or SIGReg head-to-head run yet.
+        \item Canonical $128^3$ grid (HD95 in voxels) and adult glioma scope only.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \begin{block}{Conclusion}
+        \footnotesize
+        Teacher-free 3D VISReg JEPA resolves the Voxel Paradox: it delivers dense, collapse-free volumetric segmentation without pixel reconstruction, excelling under severe annotation scarcity ($\le 5\%$) and emergency missing-modality triage, while complementing 3D nnU-Net on abundant data.
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\end{document}

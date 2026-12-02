@@ -1,0 +1,137 @@
+\chapter{Discussion and Conclusion}
+\label{ch:discussion_conclusion}
+
+This chapter synthesizes the empirical evidence presented in Chapter~\ref{ch:results} to resolve the central scientific paradox motivating this thesis. We first systematically evaluate each of our four research questions (RQ1--RQ4) and testable hypotheses (H1--H4), then integrate our mechanistic findings with the broader medical imaging and self-supervised learning literature, translate the observed boundary conditions into actionable model-selection guidance, rigorously delineate seven methodological limitations, and outline concrete directions for future investigation.
+
+\section{Resolving the Voxel Paradox: Answers to RQ1--RQ4}
+\label{sec:disc_rqs}
+
+At the outset of this thesis, we posed an apparent conceptual tension, termed the \emph{Voxel Paradox}: \emph{can a 3D architecture explicitly designed to avoid voxel-level reconstruction perform dense, per-voxel volumetric segmentation across multiple brain tumor compartments?} Our controlled eight-arm evaluation on the BraTS 2024 Adult Glioma benchmark provides a nuanced, empirically bounded answer across all four research questions:
+
+\paragraph{RQ1 (Spatial Decodability Without Voxel Reconstruction): Supported}
+Our findings confirm Hypothesis~\textbf{H1}: self-supervised masked latent prediction does \emph{not} discard the geometric information required for dense volumetric segmentation. Completely freezing all parameters of the 200-epoch 3D VisReg JEPA encoder (\texttt{freeze\_encoder=True}) yields $63.18\%$ Mean Dice ($80.39\%$ WT, $54.84\%$ TC, $54.31\%$ ET) under the pure-latent \textbf{Frozen FPN} probe (which has zero access to raw MRI voxels) and $69.34\%$ Mean Dice ($83.29\%$ WT, $62.38\%$ TC, $62.35\%$ ET) under the hybrid \textbf{Frozen UNETR} probe, outperforming end-to-end Scratch UNETR ($68.19\%$, $+1.15\text{pp}$) and trailing full end-to-end VisReg UNETR fine-tuning ($69.66\%$) by only $0.32\text{pp}$. Thus, predicting anisotropic masked 3D target cuboids in latent space compels the Vision Transformer to encode localized anatomical topology, tissue boundaries, and inter-hemispheric context directly within its intermediate feature layers ($\mathbf{Z}^{(L_2)}\text{--}\mathbf{Z}^{(L_8)}$).
+
+\paragraph{RQ2 (Boundary Conditions of Sample Efficiency vs.\ Convolutional Priors): Supported With Explicit Crossover Calibration}
+Our converged low-data sweep ($\text{min\_steps} = 250$, validation checkpoint selection, strictly nested subsets) confirms Hypothesis~\textbf{H2} and precisely locates the regime boundary:
+\begin{itemize}
+    \item \textbf{Extreme and Severe Scarcity ($1\%\text{--}5\%$ labels, $12\text{--}58$ scans)}: Self-supervised 3D JEPA pre-training delivers its decisive advantage. \textbf{VisReg UNETR} ranks \#1 across all eight architectures at both $1\%$ ($49.75\%$, $+6.43\text{pp}$ vs.\ 3D nnU-Net, $p = 9.91 \times 10^{-8}$; $+5.61\text{pp}$ vs.\ Scratch UNETR, $p = 2.71 \times 10^{-10}$) and $5\%$ ($56.00\%$, $+3.51\text{pp}$ vs.\ 3D nnU-Net, $p = 0.00287$; $+3.55\text{pp}$ vs.\ Scratch UNETR, $p = 7.29 \times 10^{-13}$). Moreover, \textbf{Frozen UNETR} ranks \#2 overall at $1\%$ ($48.49\%$, $+5.17\text{pp}$ vs.\ nnU-Net; this difference is not significant after Holm correction, $p_{\text{Holm}} = 0.139$), which suggests, but does not show, that a frozen encoder is a useful regularizer at very small sample sizes.
+    \item \textbf{Empirical Crossover ($10\%$ labels, $115$ scans)}: All leading paradigms intersect within $0.46\text{pp}$ (VisReg FPN $56.46\%$, 3D nnU-Net $56.21\%$, 3D Residual UNet $56.12\%$, VisReg UNETR $56.00\%$; $p = 0.3748$ between VisReg UNETR and nnU-Net).
+    \item \textbf{Moderate-to-Abundant Supervision ($\ge 25\%$ labels, $286\text{--}1{,}144$ scans)}: Once several hundred densely contoured 3D scans are available, localized 3D convolutional inductive biases in deeply supervised \textbf{3D nnU-Net} reclaim the overall performance ceiling ($62.84\%$ at $25\%$, $67.33\%$ at $50\%$, $69.04\%$ no-TTA and $70.86\%$ 4-fold TTA at $100\%$) and achieve substantially sharper minority-compartment boundary localization ($11.12\text{--}11.66$ vs.\ $31.11\text{--}50.45\text{ voxels}$ TC/ET HD95). Importantly, our factorial decomposition (Table~\ref{tab:res_decomposition}) shows that $\Delta_{\text{JEPA}} > 0$ at every tier from $5\%$ to $100\%$ for both decoders (single seed; the sign is reversed at $1\%$ for the pure-latent FPN, $\Delta_{\text{JEPA}} = -3.34\text{pp}$, Holm-adjusted $p = 0.126$, not significant). This is consistent with nnU-Net's full-data lead arising mainly from convolutional architectural bias ($\Delta_{\text{Arch}} < 0$) rather than from a failure of pre-training, although the decomposition alone cannot rule out other differences such as optimization dynamics.
+\end{itemize}
+
+\paragraph{RQ3 (Teacher-Free Non-Collapse Geometry): Supported}
+Confirming Hypothesis~\textbf{H3}, teacher-free 3D VisReg JEPA trains stably for $200$ epochs without EMA momentum teachers or collapse, driving auxiliary projector rank to $120.60 / 128$ ($94.2\%$) while preserving a structured, non-collapsed primary encoder rank of $S^2 = 67.71\text{--}81.78 / 384$ ($17.6\%\text{--}21.3\%$). By contrast, supervised Scratch UNETR collapses to $S^2 = 30.95$ ($8.1\%$), demonstrating that VisReg pre-training more than doubles active latent dimensionality ($+123\%$).
+
+\paragraph{RQ4 (Out-of-Distribution and Missing-Modality Resilience): Nuanced Empirical Confirmation}
+Hypothesis~\textbf{H4} predicted superior resilience of VisReg JEPA under both continuous shifts and missing sequences. The empirical evidence refines this expectation in an informative way:
+\begin{itemize}
+    \item Under \emph{continuous} acquisition perturbations (Rician noise $\sigma = 0.08$ and quadratic $B_1$ bias $s = 0.35$), fine-tuned CNNs and fine-tuned ViTs are \emph{equally resilient} ($< 0.7\text{pp}$ mean Dice drop), indicating that standard spatial normalization (InstanceNorm3d and LayerNorm) combined with parenchyma Z-scoring already confers robust invariance to moderate SNR and gain fluctuations.
+    \item Under \emph{discrete} missing-modality triage, however, sharp architectural and representational differences emerge. On \textbf{FLAIR-only} scans, \textbf{VisReg UNETR} achieves \#1 overall ($44.61\%$ vs.\ $39.79\%$ for 3D nnU-Net, $+4.82\text{pp}$), and all four VisReg configurations surpass nnU-Net. Scratch UNETR ($40.32\%$) also exceeds nnU-Net, so part of this gap is attributable to the UNETR architecture; the pre-training contribution is $\Delta_{\text{JEPA}} = +4.29\text{pp}$ for UNETR. We interpret the higher TC/ET as better inference from FLAIR morphology, but this was not tested directly. On \textbf{T1c-only} scans, while 3D nnU-Net maintains the highest absolute score ($53.70\%$), VisReg pre-training is associated with much less of the single-sequence degradation exhibited by Scratch UNETR ($49.22\%$ vs.\ $36.55\%$, a $+12.67\text{pp}$ robustness dividend).
+\end{itemize}
+
+\section{Mechanistic and Architectural Synthesis}
+\label{sec:disc_mechanisms}
+
+Connecting our empirical observations to the theoretical literature reviewed in Chapter~\ref{ch:literature_review} yields four reusable scientific insights:
+
+\paragraph{1. Why Latent Prediction Transfers to Dense Segmentation}
+A common intuition is that omitting pixel-level reconstruction deprives JEPA of boundary localization. Our frozen-probing results are consistent with the following interpretation (not directly tested here): when $K = 6$ anisotropic cuboids spanning $32\text{--}48\,\text{mm}$ are masked out of a 3D brain volume, accurately predicting the latent representations of those missing regions from a 26-connected BFS context cluster may require encoding both \emph{what} tissue structures border the masked cavity (gray matter, white matter, ventricles, edema, necrotic core) and \emph{where} those interfaces propagate across 3D space. Because VisReg prevents representation collapse explicitly via decoupled Center--Scale--SWD regularization rather than relying on pixel-level variance, the ViT may devote more of its $384$-dimensional capacity to anatomically coherent spatial structure rather than Rician speckle.
+
+\paragraph{2. Why Patch Granularity Requires Hybrid Skip Stems Under Extreme Scarcity}
+Comparing VisReg UNETR against VisReg FPN reveals a sharp structural boundary condition. Even at fine $8 \times 8 \times 8$ voxel patches ($4{,}096$ tokens), a pure-latent FPN decoder must reconstruct $512$ individual voxel logits from every token embedding without seeing raw voxel intensity edges. Under abundant data ($100\%$ labels) or moderate scarcity ($5\%\text{--}10\%$), supervised gradients can calibrate the transposed convolutions to recover reasonable TC/ET boundaries ($59.63\% / 59.15\%$ TC/ET Dice at $100\%$). At extreme scarcity ($1\%$ labels, $12$ scans), however, pure-latent FPN decoders cannot learn sub-patch contrast localization for tiny enhancing rims from $12$ examples alone ($0.00\%$ tumor-only ET Dice for both VisReg FPN and Scratch FPN). Adding native-resolution $128^3/64^3$ convolutional skip stems in UNETR resolves this bottleneck immediately, raising $1\%$ Mean Dice from $29.02\%$ (VisReg FPN) to $49.75\%$ (VisReg UNETR) and $48.49\%$ (Frozen UNETR).
+
+\paragraph{3. A Hypothesis for Encoder Rank Collapse in From-Scratch Hybrids (Untested)}
+A post-hoc observation from our spectral analysis is that \textbf{Scratch UNETR} suffers far more severe encoder dimensional collapse ($S^2 = 30.95$) than \textbf{Scratch FPN} ($S^2 = 46.38$), despite achieving higher clean Dice ($68.19\%$ vs.\ $66.13\%$). A possible explanation, consistent with the rank data and the T1c-only collapse ($36.55\%$ for Scratch UNETR vs.\ $42.02\%$ for Scratch FPN) but \emph{not tested by any ablation in this thesis}, is gradient shortcutting: when trained from random weights, the local $128^3/64^3$ convolutional stems of UNETR may provide an easy, fast-converging path that starves the 8-layer ViT backbone of discriminative gradients, so that the stems over-specialize and the low-rank encoder cannot compensate when a dominant sequence is missing. A stem-ablation experiment (frozen or removed stems) would be required to test this; we leave it to future work.
+
+\paragraph{4. Why Auxiliary Projector Regularization Matters for Medical MRI}
+Consistent with the theoretical analysis of~\citet{wu2026visreg}, applying SWD Gaussianization through a discarded $128$-dimensional projector ($g_\psi$) rather than directly on the $384$-dimensional encoder allows two simultaneously desirable properties: near-full isotropic rank inside the projector ($120.60 / 128 = 94.2\%$) to strictly enforce non-collapse, alongside a naturally anisotropic, tissue-structured covariance spectrum ($67.71\text{--}81.78 / 384$) inside the encoder. Equally essential in medical MRI is \emph{brain-tissue token filtering}: without masking out the $\approx 56\%$ constant-zero background air tokens, SWD shape regularization suffers $19\times\text{--}23\times$ distortion from the air Dirac delta spike.
+
+\section{Clinical and Practical Deployment Guidance}
+\label{sec:disc_practical}
+
+Translating our empirical boundary conditions into evidence-based recommendations yields the model-selection decision matrix in Table~\ref{tab:disc_decision_matrix}. Consistent with scientific scoping principles, these recommendations apply directly to multi-parametric volumetric brain MRI segmentation under conditions comparable to our BraTS 2024 GLI evaluation.
+
+\begin{table}[ht]
+\centering
+\caption{\textbf{Evidence-Based Model Selection Matrix for Volumetric Brain MRI Segmentation.} Practical deployment recommendations grounded strictly in the observed BraTS 2024 GLI empirical boundary conditions.}
+\label{tab:disc_decision_matrix}
+\vspace{0.4em}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}p{3.4cm}p{2.9cm}p{5.2cm}p{3.5cm}@{}}
+\toprule
+\textbf{Clinical / Research Scenario} & \textbf{Recommended Model} & \textbf{Empirical Evidence (BraTS 2024 GLI)} & \textbf{Key Caveat / Trade-Off} \\
+\midrule
+Severe annotation scarcity ($\le 5\%$ labels; $12\text{--}58$ scans) + unlabeled archive & \textbf{VisReg UNETR (Fine-Tuned)} & \#1 overall at $1\%$ ($49.75\%$, $+6.43\text{pp}$ vs.\ nnU-Net) and $5\%$ ($56.00\%$, $+3.51\text{pp}$). & Requires one-time $6.9\,\text{h}$ SSL pre-training; higher inference latency ($1348\,\text{ms}$). \\
+\midrule
+Minimal fine-tuning compute or multi-task frozen backbone deployment & \textbf{Frozen UNETR Probe} & Reaches $48.49\%$ at $1\%$ (\#2 overall) and $69.34\%$ at $100\%$ (within $0.32\text{pp}$ of full FT) without updating ViT weights. & Mild sensitivity to severe Rician noise ($-2.41\text{pp}$); $1446\,\text{ms}$ latency. \\
+\midrule
+Abundant expert annotations ($\ge 25\%\text{--}100\%$ labels; $\ge 286$ scans) & \textbf{3D nnU-Net (DynUNet)} & Reclaims top accuracy at $25\%$ ($62.84\%$), $50\%$ ($67.33\%$), and $100\%$ ($70.86\%$ TTA); sharpest TC/ET HD95 ($11.1\text{--}11.7\text{ vox}$). & Degrades steeply under severe scarcity ($1\%$: $43.32\%$) and FLAIR-only triage ($39.79\%$). \\
+\midrule
+Emergency gadolinium-contraindicated FLAIR-only triage & \textbf{VisReg UNETR (Fine-Tuned)} & \#1 overall at $44.61\%$ Mean Dice ($+4.82\text{pp}$ vs.\ nnU-Net); superior TC ($29.29\%$) and ET ($27.36\%$) inference. & Lower absolute WT than nnU-Net ($77.19\%$ vs.\ $80.53\%$); requires zero-imputed RMD training. \\
+\midrule
+Latency-constrained real-time clinical workstation & \textbf{3D Residual UNet} & Fastest throughput at $488.82\,\text{ms}$ ($2.76\times$ faster than VisReg UNETR, $2.23\times$ faster than nnU-Net). & Lower full-data ceiling ($65.83\%$) and weak extreme-scarcity performance ($29.64\%$ at $1\%$). \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\section{Methodological Validity and Limitations}
+\label{sec:disc_limitations}
+
+Transparent scientific reporting requires delineating precisely what our experiments tested, what they reasonably support, and what remains unresolved. We identify seven concrete limitations of this study:
+
+\begin{enumerate}
+    \item \textbf{Absence of Compute-Matched Generative (3D MAE) and SIGReg Benchmarks}: While our eight-arm design includes strictly matched from-scratch ViT controls and deeply supervised 3D CNNs to isolate $\Delta_{\text{Arch}}$ and $\Delta_{\text{JEPA}}$, we did not execute a compute-matched 200-epoch 3D Masked Autoencoder (3D MAE) or 3D LeJEPA (SIGReg) pre-training run with full downstream sweeps. Consequently, our findings establish the efficacy of single-encoder 3D VisReg JEPA relative to random initialization and supervised CNNs, but do not yet empirically quantify the head-to-head margin between latent SWD prediction and voxel-reconstruction MAE or ECF-based SIGReg under identical 3D compute.
+    \item \textbf{Single Random Seed Training Across Downstream Runs}: All primary training runs were executed under a single deterministic random seed ($\text{seed} = 42$). Although our paired Wilcoxon signed-rank tests and 10,000-resample bootstrap confidence intervals rigorously quantify \emph{inter-patient} statistical uncertainty across the $N = 242$ held-out cohort, they do not capture run-to-run optimization variance across multiple training seeds or multiple random low-data subset draws. Where margins are narrow (e.g., $10\%$ crossover differences $< 0.5\text{pp}$), multi-seed evaluation is necessary before claiming strict ordinal ranking.
+    \item \textbf{Canonical $128^3$ Resampling and Voxel-Space Surface Metrics}: Cropping each patient's brain bounding box and resampling onto a canonical $128 \times 128 \times 128$ grid introduces mild patient-dependent anisotropic scaling ($\approx 1.2\text{--}1.5\,\text{mm}$ per canonical voxel). Accordingly, all HD95 distances are strictly reported in canonical grid voxels rather than native physical millimeters. Native-resolution patch sliding-window inference (e.g., $128^3$ patches cropped at $1.0\,\text{mm}^3$ native spacing) may further narrow fine-lesion sensitivity gaps.
+    \item \textbf{Matched 60-Epoch Budget vs.\ Full 1,000-Epoch Standalone nnU-Net}: Our 3D nnU-Net baseline evaluates the canonical MONAI \texttt{DynUNet} architecture under a compute-matched 60-epoch schedule for symmetric comparison with all ViT arms. Production standalone nnU-Net frameworks~\citep{isensee2021nnunet} train for $1{,}000$ epochs with five-fold cross-validation ensembling and aggressive patch-based spatial augmentations, representing a substantially higher compute budget that would likely raise the full-data convolutional ceiling further.
+    \item \textbf{Minority Compartment Sensitivity and Diagonal HD95 Penalty in Tokenized ViTs}: Even with $8^3$ patches and hybrid UNETR stems, Vision Transformer models exhibit lower tumor-only TC/ET recall than 3D nnU-Net on tiny, fragmented post-treatment enhancing foci ($56.00\%$ vs.\ $66.17\%$ tumor-only TC Dice at $100\%$). Because missing a small positive focus triggers the $221.7$-voxel diagonal HD95 penalty, clinical deployment for stereotactic radiosurgery targeting of sub-centimeter enhancing recurrences currently favors 3D nnU-Net or hybrid ensembles.
+    \item \textbf{Early Joint Patch Projection Bottleneck for Missing Modalities}: Our 3D ViT employs a single joint $4 \to 384$ \texttt{PatchEmbed3D} convolution that mixes all four MRI sequences at the very first layer. Although zero-imputed RMD mitigates magnitude drift, early channel entanglement still limits single-modality resilience (particularly for Frozen FPN on T1c-only at $33.18\%$) compared to modality-disentangled encoders.
+    \item \textbf{Generalization Boundary Beyond Adult Glioma}: Our empirical evidence is tested strictly on post-treatment adult glioma MRI (BraTS 2024 GLI) and synthetic acquisition shifts. Whether the observed $1\%\text{--}5\%$ scarcity lead and $10\%$ crossover threshold generalize unchanged to substantially different neuroimaging pathologies (e.g., pediatric gliomas, meningioma radiotherapy planning, acute ischemic stroke, or multi-organ CT) remains an open empirical question requiring external multi-institutional validation.
+\end{enumerate}
+
+
+\begin{table}[ht]
+\centering
+\caption{\textbf{Scope of Claims: What Was Tested, What the Evidence Supports, and What Remains Unknown.}}
+\label{tab:disc_scope}
+\vspace{0.4em}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}p{3.1cm}p{4.3cm}p{4.3cm}p{4.3cm}@{}}
+\toprule
+\textbf{Topic} & \textbf{Tested} & \textbf{Supported inference} & \textbf{Unknown} \\
+\midrule
+Label efficiency & Six nested label fractions, one seed, BraTS 2024 GLI, $N=242$ test patients & VisReg UNETR outperforms nnU-Net and Scratch UNETR at $1\%$ and $5\%$ labels after Holm correction & Seed-to-seed variance; other diseases or scanners; whether the $\approx 10\%$ crossover shifts with longer nnU-Net training \\
+\midrule
+Frozen decodability & Frozen encoder with FPN and UNETR decoders & Frozen latents carry spatial information usable for WT, TC, ET segmentation & Which specific properties of the latents carry it; behaviour with other decoders \\
+\midrule
+Encoder rank & Tissue-filtered $S^2$ for five encoders & Scratch UNETR has lower effective rank than VisReg-pre-trained encoders & Whether rank causes the performance or robustness differences (no ablation) \\
+\midrule
+Missing modalities & FLAIR-only and T1c-only zero-imputed inputs & VisReg UNETR beats nnU-Net on FLAIR-only; pre-training is associated with a smaller T1c-only drop than Scratch UNETR & Mechanism; effect of other missing-sequence combinations \\
+\midrule
+SSL paradigm comparison & VisReg JEPA vs.\ random initialization only & VisReg JEPA improves over random initialization at $\ge 5\%$ labels & Comparison with 3D MAE, SIGReg, or EMA JEPA \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\section{Future Research Directions}
+\label{sec:disc_future}
+
+Building directly upon these limitations and mechanistic insights, five high-impact research directions emerge:
+\begin{enumerate}
+    \item \textbf{Compute-Matched SSL Paradigm Benchmark}: Execute a controlled 200-epoch pre-training comparison pitting 3D VisReg JEPA against 3D MAE, 3D LeJEPA (SIGReg), and EMA 3D I-JEPA on the identical zero-leakage BraTS 2024 split to empirically resolve latent optimal-transport sketching versus pixel reconstruction.
+    \item \textbf{Modality-Disentangled 3D JEPA Tokenization}: Replace joint 4-channel \texttt{PatchEmbed3D} with per-sequence shared or modality-specific patch tokenizers paired with sequence-type embeddings and cross-modal attention gating, allowing arbitrary subsets of available pulse sequences to be processed natively without zero-imputation dilution.
+    \item \textbf{Hierarchical Multi-Scale 3D JEPA (Swin / Pyramidal Backbones)}: Integrate shifted-window or hierarchical multi-resolution 3D Vision Transformers into the single-encoder VisReg framework to emit native $32^3$ and $64^3$ latent grids, addressing the $8^3$ patch quantization limit on sub-centimeter enhancing lesions while reducing quadratic self-attention latency.
+    \item \textbf{Cross-Pathology Foundation Pre-Training and Zero-Shot Transfer}: Scale teacher-free 3D VisReg JEPA across heterogeneous unlabeled multi-institutional cohorts (combining adult glioma, pediatric tumors, meningiomas, metastases, and healthy structural MRI) to test whether cross-pathology latent pre-training shifts the empirical label-efficiency crossover from $10\%$ toward $25\%\text{--}50\%$.
+    \item \textbf{Multi-Seed Uncertainty and Native-Resolution Sliding-Window Evaluation}: Extend the benchmark across $3\text{--}5$ independent seeds and random low-data subset draws with native $1.0\,\text{mm}^3$ sliding-window inference to report physical-millimeter HD95 and inter-seed variance envelopes.
+\end{enumerate}
+
+\section{Concluding Remarks}
+\label{sec:disc_conclusion}
+
+This thesis investigated whether 3D Joint-Embedding Predictive Architectures, designed explicitly to learn abstract latent representations without pixel-level reconstruction, can perform dense, multi-compartment volumetric segmentation of adult brain gliomas. By formulating a teacher-free single-encoder \textbf{3D VisReg JEPA} incorporating brain-aware anisotropic target jitter, 26-connected BFS context clustering, tissue-filtered Sliced-Wasserstein regularization, and auxiliary projector decoupling, and evaluating it through a controlled eight-arm benchmark on the BraTS 2024 Adult Glioma cohort ($N = 242$ held-out test patients), we arrive at a clear scientific conclusion.
+
+First, \textbf{3D JEPA can segment accurately without voxel-level pre-training}: completely freezing the pre-trained Vision Transformer encoder yields $63.18\%$ Mean Dice using a pure-latent FPN probe with zero raw-image bypass and $69.34\%$ Mean Dice using a hybrid UNETR probe, while end-to-end VisReg UNETR reaches $69.66\%$ Mean Dice ($84.11\%$ WT, $62.56\%$ TC, $62.30\%$ ET). Second, \textbf{the scientific and clinical value of 3D JEPA is sharply governed by annotation budget and modality completeness}: under severe label scarcity ($1\%\text{--}5\%$ labels, $12\text{--}58$ scans), VisReg UNETR ranks \#1 across all eight architectures, outperforming deeply supervised 3D nnU-Net by $+6.43\text{pp}$ at $1\%$ ($p < 10^{-7}$) and $+3.51\text{pp}$ at $5\%$ ($p = 0.0029$), while leading emergency FLAIR-only triage ($44.61\%$ vs.\ $39.79\%$) and, relative to Scratch UNETR, showing a $+12.67\text{pp}$ advantage on T1c-only (single seed). Conversely, once labeled cohorts exceed an empirical crossover near $10\%$ ($115$ scans), localized 3D convolutional inductive biases in deeply supervised 3D nnU-Net reclaim the full-data accuracy and boundary-sharpness ceiling ($70.86\%$ Mean Dice, $9.35\text{ voxels}$ macro HD95).
+
+Ultimately, these findings resolve the Voxel Paradox not as a binary victory of Transformers over convolutions, but as a principled complementarity: teacher-free 3D VisReg JEPA provides a scalable, collapse-free representation foundation that excels precisely where clinical neuro-oncology faces its steepest bottlenecks, namely scarce expert annotations, incomplete emergency pulse sequences, and the need for reusable frozen volumetric encoders.

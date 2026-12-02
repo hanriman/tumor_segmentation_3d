@@ -1,4 +1,4 @@
-# Documentation Directory
+# Documentation Directory — 3D Self-Supervised Latent Representation Learning for Volumetric Brain Tumor MRI Segmentation
 
 Welcome to the `thesis_3d` documentation suite. The documentation is organized into four authoritative, focused guides:
 
